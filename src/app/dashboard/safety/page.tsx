@@ -1,14 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import {
-  ErrorMessage,
-  LoadingCard,
-  PageHeader,
-  TourSelect,
-  useTourSelection,
-} from "@/components/features";
-import { SOSButton } from "@/components/SOSButton";
+import { ErrorMessage, LoadingCard, PageHeader } from "@/components/shared";
+import { TourSelect, useTourSelection } from "@/components/tours/TourSelect";
+import { SOSButton } from "@/components/safety/SOSButton";
 import { IncidentList } from "@/components/safety/IncidentList";
 import { ProtocolList } from "@/components/safety/ProtocolList";
 import { ReportIncident } from "@/components/safety/ReportIncident";

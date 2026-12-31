@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { createTour, createUser, day, pool } from "../testing";
-import type { TestUser } from "../testing";
+import { createTour, createUser, day, pool } from "../../tests/helpers";
+import type { TestUser } from "../../tests/helpers";
 
 let admin: TestUser, guide: TestUser, otherGuide: TestUser, tourist: TestUser, outsider: TestUser;
 

@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Mail } from "lucide-react";
-import { AuthLayout, ErrorMessage, FormInput } from "@/components/features";
+import { AuthLayout } from "@/components/layout/AuthLayout";
+import { ErrorMessage, FormInput } from "@/components/shared";
 import { api, errorText } from "@/lib/api";
 
 export default function ForgotPasswordPage() {

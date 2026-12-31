@@ -11,13 +11,12 @@ import {
   Modal,
   PageHeader,
   RequireRole,
-  TourSelect,
-  useTourSelection,
-} from "@/components/features";
+} from "@/components/shared";
+import { TourSelect, useTourSelection } from "@/components/tours/TourSelect";
 import { useAction, useApi } from "@/hooks/use-api";
 import { api } from "@/lib/api";
 import { cn, formatCurrency, formatDateTime } from "@/lib/utils";
-import type { Budget, Expense, Tour } from "@/types/api";
+import type { Budget, Expense, Tour } from "@/types";
 
 const CATEGORIES: Record<Expense["category"], string> = {
   TRANSPORT: "Transport",

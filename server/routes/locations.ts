@@ -1,5 +1,5 @@
 import express from "express";
-import pool from "../db";
+import pool from "../database/db";
 import { authenticateToken, authorizeRoles } from "../middleware/auth";
 import { validate, locationSchemas } from "../middleware/validation";
 import { asyncHandler } from "../middleware/errorHandler";

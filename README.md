@@ -20,6 +20,47 @@ New accounts are always tourists. An admin promotes people on the **Users** page
 
 ---
 
+## Screenshots
+
+All people and tours shown are sample data.
+
+### Public pages
+
+| **Landing page**<br>![Public pages: Landing page](docs/screenshots/landing.png)                           | **Sign in**<br>![Public pages: Sign in](docs/screenshots/login.png)                           |
+| --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| **Create an account**<br>![Public pages: Create an account](docs/screenshots/register.png)                | **Forgot password**<br>![Public pages: Forgot password](docs/screenshots/forgot-password.png) |
+| **Choose a new password**<br>![Public pages: Choose a new password](docs/screenshots/update-password.png) |                                                                                               |
+
+### Admin
+
+| **Dashboard**<br>![Admin: Dashboard](docs/screenshots/admin-dashboard.png)                                  | **Live notifications**<br>![Admin: Live notifications](docs/screenshots/notifications.png) |
+| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| **All tours**<br>![Admin: All tours](docs/screenshots/tours.png)                                            | **New tour**<br>![Admin: New tour](docs/screenshots/new-tour.png)                          |
+| **Draft with publish checklist**<br>![Admin: Draft with publish checklist](docs/screenshots/tour-draft.png) | **Announcements**<br>![Admin: Announcements](docs/screenshots/announcements.png)           |
+| **Users and roles**<br>![Admin: Users and roles](docs/screenshots/users.png)                                | **Audit log**<br>![Admin: Audit log](docs/screenshots/audit-log.png)                       |
+
+### Guide
+
+| **Tour overview**<br>![Guide: Tour overview](docs/screenshots/tour-overview.png)                        | **Itinerary**<br>![Guide: Itinerary](docs/screenshots/tour-itinerary.png)                   |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| **Checkpoints**<br>![Guide: Checkpoints](docs/screenshots/tour-checkpoints.png)                         | **Participants**<br>![Guide: Participants](docs/screenshots/tour-participants.png)          |
+| **Summary and daily reports**<br>![Guide: Summary and daily reports](docs/screenshots/tour-reports.png) | **Attendance roll call**<br>![Guide: Attendance roll call](docs/screenshots/attendance.png) |
+| **Safety and SOS**<br>![Guide: Safety and SOS](docs/screenshots/safety.png)                             | **Budget and expenses**<br>![Guide: Budget and expenses](docs/screenshots/budget.png)       |
+
+### Tourist
+
+| **Dashboard**<br>![Tourist: Dashboard](docs/screenshots/tourist-dashboard.png)                               | **My tours**<br>![Tourist: My tours](docs/screenshots/tourist-tours.png) |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| **Check in at a checkpoint**<br>![Tourist: Check in at a checkpoint](docs/screenshots/check-in.png)          | **Send an SOS**<br>![Tourist: Send an SOS](docs/screenshots/sos.png)     |
+| **Profile and emergency contact**<br>![Tourist: Profile and emergency contact](docs/screenshots/profile.png) |                                                                          |
+
+### Mobile
+
+| **Dashboard**<br>![Mobile: Dashboard](docs/screenshots/mobile-dashboard.png) | **Menu**<br>![Mobile: Menu](docs/screenshots/mobile-menu.png) | **Check in**<br>![Mobile: Check in](docs/screenshots/mobile-check-in.png) |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------- |
+
+---
+
 ## Tech Stack
 
 | Layer         | Technology                                             |
@@ -187,36 +228,40 @@ The Next.js app starts on `http://localhost:3000`.
 
 ```
 Tour_Management_System/
-├── src/                        # Next.js frontend
-│   ├── app/                    # App Router pages
-│   │   ├── auth/               # Login, register, password reset
-│   │   └── dashboard/          # Protected dashboard pages
-│   ├── components/             # Reusable UI components
-│   │   ├── ui/                 # Radix UI base components
-│   │   └── features/           # Feature-specific components
-│   ├── context/                # Auth and notification state
-│   ├── lib/                    # API client and utilities
-│   ├── config/                 # App configuration
-│   ├── types/                  # Shared TypeScript types
-│   └── middleware.ts           # Next.js auth middleware (cookie check)
-├── server/                     # Express backend
-│   ├── index.ts                # Server entry point
-│   ├── db.ts                   # pg connection pool
-│   ├── init-db.ts              # Runs the migrations
-│   ├── routes/                 # Route handlers
-│   ├── middleware/             # Auth, validation, rate limiting, error handling
-│   ├── models/                 # Database models
-│   ├── controllers/            # Route controllers
-│   ├── services/               # Business logic services
-│   ├── utils/                  # Utility functions (geofencing, etc.)
-│   ├── migrations/             # Database migration scripts
-│   └── types/                  # Server-side type definitions
-├── .github/workflows/          # GitHub Actions CI/CD
-├── docker-compose.yml          # PostgreSQL container config
-├── vitest.config.ts            # Vitest test config
-├── eslint.config.js            # ESLint 9 flat config
-└── package.json
+├── src/                      # Next.js frontend
+│   ├── app/                  # Pages only: landing, auth/, dashboard/
+│   ├── components/
+│   │   ├── layout/           # Sidebar, notification bell, auth page frame
+│   │   ├── shared/           # Building blocks used on many pages
+│   │   ├── ui/               # Basic controls (button, dialog, toaster)
+│   │   ├── dashboard/        # One folder per feature
+│   │   ├── profile/
+│   │   ├── safety/
+│   │   ├── tours/
+│   │   └── planned/          # Not connected yet: photos, accommodation, documents
+│   ├── context/              # Auth and notification state
+│   ├── hooks/                # Data loading and actions
+│   ├── lib/                  # API client, session, position, formatting
+│   ├── config/               # App configuration
+│   ├── types/                # Shapes returned by the API
+│   └── middleware.ts         # Redirects signed-out visitors
+├── server/                   # Express API
+│   ├── index.ts              # Entry point
+│   ├── routes/               # URLs, permissions and validation, with their tests
+│   ├── controllers/          # Request handling
+│   ├── services/             # Business rules: access, lifecycle, alerts, tokens
+│   ├── models/               # Database queries
+│   ├── middleware/           # Auth, validation, rate limits, errors
+│   ├── database/             # Connection, schema, migrations/, sample data
+│   ├── utils/
+│   └── types/
+├── tests/                    # Test setup and helpers
+├── docs/                     # Requirements and screenshots
+├── .github/workflows/        # CI
+└── docker-compose.yml        # PostgreSQL
 ```
+
+Unit tests sit next to the file they test (`*.test.ts`).
 
 ---
 
@@ -289,9 +334,9 @@ This executes: type-check → lint → format check → tests.
 
 ## Database Migrations
 
-`server/schema.ts` holds the original schema. Each later change is a file in `server/migrations/` that exports `up` and `down` SQL. Applied migrations are recorded in the `schema_migrations` table.
+`server/database/schema.ts` holds the original schema. Each later change is a file in `server/database/migrations/` that exports `up` and `down` SQL. Applied migrations are recorded in the `schema_migrations` table.
 
-To add one, create `server/migrations/005_your_change.ts`, register it in `server/migrations/index.ts`, and run `npm run db:migrate`. Test `npm run db:rollback` as well.
+To add one, create `server/database/migrations/005_your_change.ts`, register it in `server/database/migrations/index.ts`, and run `npm run db:migrate`. Test `npm run db:rollback` as well.
 
 Attendance records older than 24 hours are locked by a database trigger. Only an admin can correct one, with a reason that goes into the audit log.
 

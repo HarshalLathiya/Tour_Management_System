@@ -1,5 +1,5 @@
 import express from "express";
-import pool from "../db";
+import pool from "../database/db";
 import { actorOf, authenticateToken } from "../middleware/auth";
 import { asyncHandler } from "../middleware/errorHandler";
 import { notificationService } from "../services/notification.service";

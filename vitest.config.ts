@@ -8,7 +8,7 @@ export default defineConfig({
     globals: true,
     environment: "jsdom",
     environmentMatchGlobs: [["server/**", "node"]],
-    setupFiles: ["./vitest.setup.ts"],
+    setupFiles: ["./tests/setup.ts"],
     globalSetup: ["./tests/globalSetup.ts"],
     env: {
       NODE_ENV: "test",
@@ -21,7 +21,13 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "json", "html", "lcov"],
       include: ["server/**/*.ts", "src/**/*.{ts,tsx}"],
-      exclude: ["**/*.test.*", "server/seed-db.ts", "server/init-db.ts", "src/types/**"],
+      exclude: [
+        "**/*.test.*",
+        "server/database/seed.ts",
+        "server/database/migrate.ts",
+        "src/components/planned/**",
+        "src/types/**",
+      ],
     },
   },
   resolve: {

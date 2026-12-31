@@ -1,8 +1,8 @@
 import http from "http";
 import type { AddressInfo } from "net";
 import { beforeAll, describe, expect, it } from "vitest";
-import { app, createTour, createUser, pool } from "../testing";
-import type { TestUser } from "../testing";
+import { app, createTour, createUser, pool } from "../../tests/helpers";
+import type { TestUser } from "../../tests/helpers";
 import { escalateStaleIncidents } from "../services/escalation.service";
 
 let admin: TestUser, guide: TestUser, otherGuide: TestUser, tourist: TestUser, outsider: TestUser;

@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Field, Modal } from "@/components/features";
+import { Field, Modal } from "@/components/shared";
 import { useAction } from "@/hooks/use-api";
 import { api } from "@/lib/api";
-import type { Severity } from "@/types/api";
+import type { Severity } from "@/types";
 
 const HEALTH_CATEGORIES = ["INJURY", "ILLNESS", "LOST", "EMERGENCY", "OTHER"];
 const SEVERITIES: Severity[] = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];

@@ -1,5 +1,5 @@
 import { config } from "@/config";
-import type { Session } from "@/types/api";
+import type { Session } from "@/types";
 import { session } from "./session";
 
 /** A failed request. `message` is safe to show; status 0 means the server was not reached. */

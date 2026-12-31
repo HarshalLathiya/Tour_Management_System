@@ -1,4 +1,4 @@
-import pool from "../db";
+import pool from "../database/db";
 import { AppError } from "../middleware/errorHandler";
 import { Tour } from "../models/Tour.model";
 import type { Actor, TourRow } from "../types";

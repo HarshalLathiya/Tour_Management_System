@@ -917,7 +917,7 @@ const cleanHTML = DOMPurify.sanitize(userInput);
 **Optimal Configuration:**
 
 ```typescript
-// server/db.ts
+// server/database/db.ts
 export const pool = mysql.createPool({
   host: process.env.MYSQL_HOST,
   user: process.env.MYSQL_USER,
@@ -1159,7 +1159,7 @@ describe("POST /api/tours", () => {
 ```typescript
 // tests/integration/attendance.test.ts
 import { describe, it, expect, beforeEach } from "vitest";
-import { pool } from "@/server/db";
+import { pool } from "@/server/database/db";
 
 describe("Attendance Tracking", () => {
   beforeEach(async () => {
@@ -1999,8 +1999,8 @@ export const upload = multer({
     "test:ui": "vitest --ui",
     "test:coverage": "vitest --coverage",
     "test:e2e": "playwright test",
-    "db:migrate": "node server/init-db.ts",
-    "db:seed": "node server/seed-db.ts",
+    "db:migrate": "tsx server/database/migrate.ts",
+    "db:seed": "tsx server/database/seed.ts",
     "server:dev": "bun run server/index.ts"
   }
 }

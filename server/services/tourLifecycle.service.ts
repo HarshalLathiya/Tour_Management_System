@@ -1,4 +1,4 @@
-import type { Db } from "../db";
+import type { Db } from "../database/db";
 import { AppError } from "../middleware/errorHandler";
 import { Budget } from "../models/Budget.model";
 import type { Actor, TourRow, TourStatus } from "../types";

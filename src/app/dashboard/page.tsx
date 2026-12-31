@@ -1,9 +1,9 @@
 "use client";
 
 import { useAuth } from "@/context/AuthContext";
-import { DashboardClient } from "./dashboard-client";
+import { DashboardOverview } from "@/components/dashboard/DashboardOverview";
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  return user && <DashboardClient user={user} />;
+  return user && <DashboardOverview user={user} />;
 }

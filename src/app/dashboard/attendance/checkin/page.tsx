@@ -8,15 +8,14 @@ import {
   LoadingCard,
   PageHeader,
   RequireRole,
-  TourSelect,
-  useTourSelection,
-} from "@/components/features";
+} from "@/components/shared";
+import { TourSelect, useTourSelection } from "@/components/tours/TourSelect";
 import { useAction, useApi } from "@/hooks/use-api";
 import { api } from "@/lib/api";
 import { followPosition } from "@/lib/position";
 import type { Position } from "@/lib/position";
 import { distanceMeters, localToday } from "@/lib/utils";
-import type { AttendanceRecord, Checkpoint, Tour } from "@/types/api";
+import type { AttendanceRecord, Checkpoint, Tour } from "@/types";
 
 const CHECK_IN_RADIUS_M = 500;
 

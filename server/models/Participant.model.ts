@@ -1,5 +1,5 @@
-import pool from "../db";
-import type { Db } from "../db";
+import pool from "../database/db";
+import type { Db } from "../database/db";
 
 /** Contact and health details are for tour staff only. */
 export const Participant = {

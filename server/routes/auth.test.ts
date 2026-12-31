@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createUser, app, pool, request } from "../testing";
+import { createUser, app, pool, request } from "../../tests/helpers";
 import { createResetLink } from "../services/passwordReset.service";
 
 const PASSWORD = "correct-horse";

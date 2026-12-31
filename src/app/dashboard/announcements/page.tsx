@@ -10,14 +10,13 @@ import {
   LoadingCard,
   Modal,
   PageHeader,
-  TourSelect,
-  useTourSelection,
-} from "@/components/features";
+} from "@/components/shared";
+import { TourSelect, useTourSelection } from "@/components/tours/TourSelect";
 import { useAuth } from "@/context/AuthContext";
 import { useAction, useApi } from "@/hooks/use-api";
 import { api } from "@/lib/api";
 import { formatDateTime } from "@/lib/utils";
-import type { Announcement } from "@/types/api";
+import type { Announcement } from "@/types";
 
 export default function AnnouncementsPage() {
   const { user } = useAuth();

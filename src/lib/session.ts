@@ -1,5 +1,5 @@
 import { config } from "@/config";
-import type { Session, SessionUser } from "@/types/api";
+import type { Session, SessionUser } from "@/types";
 
 const { tokenKey, refreshTokenKey, userKey, sessionCookie, sessionMaxAge } = config.auth;
 const inBrowser = () => typeof window !== "undefined";

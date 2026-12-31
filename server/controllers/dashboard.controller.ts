@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import pool from "../db";
+import pool from "../database/db";
 import { actorOf } from "../middleware/auth";
 import { tourScope } from "../services/access.service";
 

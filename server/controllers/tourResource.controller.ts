@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import type { QueryResultRow } from "pg";
-import pool from "../db";
+import pool from "../database/db";
 import { actorOf } from "../middleware/auth";
 import { AppError } from "../middleware/errorHandler";
 import type { BaseModel } from "../models";

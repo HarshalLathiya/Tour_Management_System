@@ -1,6 +1,6 @@
 import type { QueryResultRow } from "pg";
-import pool from "../db";
-import type { Db } from "../db";
+import pool from "../database/db";
+import type { Db } from "../database/db";
 
 /** Column names cannot be bound as parameters, so only plain identifiers may reach the SQL text. */
 const column = (name: string): string => {

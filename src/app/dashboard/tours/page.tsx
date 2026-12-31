@@ -3,13 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { MapPin, Plus } from "lucide-react";
-import { EmptyState, ErrorMessage, LoadingCard, PageHeader } from "@/components/features";
-import { TourCard } from "@/components/tour/TourCard";
+import { EmptyState, ErrorMessage, LoadingCard, PageHeader } from "@/components/shared";
+import { TourCard } from "@/components/tours/TourCard";
 import { useAuth } from "@/context/AuthContext";
 import { useAction, useApi } from "@/hooks/use-api";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import type { Tour, TourStatus } from "@/types/api";
+import type { Tour, TourStatus } from "@/types";
 
 type Filter = "all" | TourStatus | "archived";
 

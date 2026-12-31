@@ -4,7 +4,8 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Mail, Lock, Eye, EyeOff, ArrowRight } from "lucide-react";
-import { AuthLayout, FormInput, ErrorMessage } from "@/components/features";
+import { AuthLayout } from "@/components/layout/AuthLayout";
+import { FormInput, ErrorMessage } from "@/components/shared";
 import { useAuth } from "@/context/AuthContext";
 import { errorText } from "@/lib/api";
 

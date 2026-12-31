@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import { ConfirmButton, ErrorMessage, Field, Modal } from "@/components/features";
+import { ConfirmButton, ErrorMessage, Field, Modal } from "@/components/shared";
 import { useAction, useApi } from "@/hooks/use-api";
 import { api } from "@/lib/api";
-import type { SafetyProtocol } from "@/types/api";
+import type { SafetyProtocol } from "@/types";
 
 export function ProtocolList({ tourId, canManage }: { tourId: number; canManage: boolean }) {
   const { data, error, reload } = useApi<SafetyProtocol[]>(`/safety?tour_id=${tourId}`);

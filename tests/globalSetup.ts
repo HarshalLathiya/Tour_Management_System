@@ -1,7 +1,7 @@
 import path from "path";
 import dotenv from "dotenv";
 import pg from "pg";
-import { migrateUp } from "../server/utils/migrator";
+import { migrateUp } from "../server/database/migrator";
 
 /** Rebuild an empty test database before the run. */
 export default async function setup() {

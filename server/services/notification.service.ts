@@ -1,5 +1,5 @@
 import type { Response } from "express";
-import pool from "../db";
+import pool from "../database/db";
 import type { Severity } from "../types";
 
 export interface NotificationInput {

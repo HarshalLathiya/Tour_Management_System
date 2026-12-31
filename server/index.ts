@@ -1,5 +1,5 @@
 import { pathToFileURL } from "url";
-import "./db"; // loads the environment before anything reads it
+import "./database/db"; // loads the environment before anything reads it
 import cors from "cors";
 import express from "express";
 import { errorHandler } from "./middleware/errorHandler";

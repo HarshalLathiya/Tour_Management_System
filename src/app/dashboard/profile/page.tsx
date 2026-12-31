@@ -1,9 +1,9 @@
 "use client";
 
-import { ErrorMessage, LoadingCard, PageHeader } from "@/components/features";
+import { ErrorMessage, LoadingCard, PageHeader } from "@/components/shared";
 import { useApi } from "@/hooks/use-api";
-import type { UserProfile } from "@/types/api";
-import { PasswordForm, ProfileForm } from "./profile-client";
+import type { UserProfile } from "@/types";
+import { PasswordForm, ProfileForm } from "@/components/profile/ProfileForms";
 
 export default function ProfilePage() {
   const { data, error } = useApi<UserProfile>("/auth/profile");

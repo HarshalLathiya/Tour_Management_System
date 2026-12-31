@@ -9,10 +9,10 @@ import {
   Modal,
   PageHeader,
   RequireRole,
-} from "@/components/features";
+} from "@/components/shared";
 import { useApi } from "@/hooks/use-api";
 import { formatDateTime } from "@/lib/utils";
-import type { AuditLog } from "@/types/api";
+import type { AuditLog } from "@/types";
 
 interface AuditPage {
   logs: AuditLog[];

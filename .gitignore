@@ -66,3 +66,4 @@ coverage/
 # Misc
 # ===============================
 .vercel
+.claude/settings.local.json

@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import pool, { withTransaction } from "../db";
+import pool, { withTransaction } from "../database/db";
 import { AppError } from "../middleware/errorHandler";
 import { User } from "../models";
 import { audit } from "../services/audit.service";

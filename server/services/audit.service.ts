@@ -1,6 +1,6 @@
 import type { Request } from "express";
-import pool from "../db";
-import type { Db } from "../db";
+import pool from "../database/db";
+import type { Db } from "../database/db";
 import { actorOf } from "../middleware/auth";
 
 interface AuditEntry {

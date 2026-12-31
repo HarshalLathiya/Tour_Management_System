@@ -1,10 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { PageHeader, RequireRole } from "@/components/features";
-import { TourForm } from "@/components/tour/TourForm";
+import { PageHeader, RequireRole } from "@/components/shared";
+import { TourForm } from "@/components/tours/TourForm";
 import { api } from "@/lib/api";
-import type { Tour } from "@/types/api";
+import type { Tour } from "@/types";
 
 export default function NewTourPage() {
   const router = useRouter();

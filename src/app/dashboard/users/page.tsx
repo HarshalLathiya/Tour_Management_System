@@ -10,11 +10,11 @@ import {
   Modal,
   PageHeader,
   RequireRole,
-} from "@/components/features";
+} from "@/components/shared";
 import { useAuth } from "@/context/AuthContext";
 import { useAction, useApi } from "@/hooks/use-api";
 import { api } from "@/lib/api";
-import type { SessionUser, UserRole } from "@/types/api";
+import type { SessionUser, UserRole } from "@/types";
 
 const ROLES: Record<UserRole, string> = {
   tourist: "Participant",

@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { api, readEvents } from "@/lib/api";
-import type { AppNotification } from "@/types/api";
+import type { AppNotification } from "@/types";
 
 interface NotificationContextType {
   notifications: AppNotification[];

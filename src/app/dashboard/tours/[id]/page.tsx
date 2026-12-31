@@ -3,16 +3,17 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ErrorMessage, LoadingCard, PageHeader } from "@/components/features";
-import { CheckpointsTab } from "@/components/tour/CheckpointsTab";
-import { ItineraryTab } from "@/components/tour/ItineraryTab";
-import { ParticipantsTab } from "@/components/tour/ParticipantsTab";
-import { ReportsTab } from "@/components/tour/ReportsTab";
-import { TourActions, TourOverview } from "@/components/tour/TourOverview";
+import { ErrorMessage, LoadingCard, PageHeader } from "@/components/shared";
+import { CheckpointsTab } from "@/components/tours/CheckpointsTab";
+import { ItineraryTab } from "@/components/tours/ItineraryTab";
+import { ParticipantsTab } from "@/components/tours/ParticipantsTab";
+import { ReportsTab } from "@/components/tours/ReportsTab";
+import { TourActions } from "@/components/tours/TourActions";
+import { TourOverview } from "@/components/tours/TourOverview";
 import { useAuth } from "@/context/AuthContext";
 import { useApi } from "@/hooks/use-api";
 import { cn } from "@/lib/utils";
-import type { Tour } from "@/types/api";
+import type { Tour } from "@/types";
 
 const TABS = [
   { id: "overview", label: "Overview", staffOnly: false, Panel: TourOverview },

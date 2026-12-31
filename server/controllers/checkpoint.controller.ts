@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
-import pool, { withTransaction } from "../db";
-import type { Db } from "../db";
+import pool, { withTransaction } from "../database/db";
+import type { Db } from "../database/db";
 import { actorOf } from "../middleware/auth";
 import { AppError } from "../middleware/errorHandler";
 import { BaseModel, Tour } from "../models";

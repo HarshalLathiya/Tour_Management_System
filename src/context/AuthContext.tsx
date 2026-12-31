@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { session } from "@/lib/session";
-import type { Session, SessionUser } from "@/types/api";
+import type { Session, SessionUser } from "@/types";
 
 interface AuthContextType {
   user: SessionUser | null;

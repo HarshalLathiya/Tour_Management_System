@@ -1,4 +1,4 @@
-import { withTransaction } from "../db";
+import { withTransaction } from "../database/db";
 import { notificationService } from "./notification.service";
 
 const CHECK_INTERVAL_MS = 30 * 1000;

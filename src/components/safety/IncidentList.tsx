@@ -2,13 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { Clock, MapPin, ShieldCheck } from "lucide-react";
-import { EmptyState, ErrorMessage, Field, LoadingCard, Modal } from "@/components/features";
+import { EmptyState, ErrorMessage, Field, LoadingCard, Modal } from "@/components/shared";
 import { useAuth } from "@/context/AuthContext";
 import { useNotifications } from "@/context/NotificationContext";
 import { useAction, useApi } from "@/hooks/use-api";
 import { api } from "@/lib/api";
 import { cn, formatDateTime } from "@/lib/utils";
-import type { Incident, Severity } from "@/types/api";
+import type { Incident, Severity } from "@/types";
 
 const POLL_MS = 30000;
 const COORDINATES = /^-?\d+(\.\d+)?, -?\d+(\.\d+)?$/;

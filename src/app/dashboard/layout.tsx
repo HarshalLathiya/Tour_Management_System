@@ -4,14 +4,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Menu, User } from "lucide-react";
-import { LoadingPage } from "@/components/features";
-import { NotificationBell } from "@/components/NotificationBell";
-import { SOSButton } from "@/components/SOSButton";
-import Sidebar from "@/components/Sidebar";
+import { LoadingPage } from "@/components/shared";
+import { NotificationBell } from "@/components/layout/NotificationBell";
+import { SOSButton } from "@/components/safety/SOSButton";
+import Sidebar from "@/components/layout/Sidebar";
 import { useAuth } from "@/context/AuthContext";
 import { NotificationProvider } from "@/context/NotificationContext";
 import { useApi } from "@/hooks/use-api";
-import type { Tour, UserRole } from "@/types/api";
+import type { Tour, UserRole } from "@/types";
 
 const ROLE_LABELS: Record<UserRole, string> = {
   admin: "Administrator",

@@ -10,20 +10,13 @@ import {
   Modal,
   PageHeader,
   RequireRole,
-  TourSelect,
-  useTourSelection,
-} from "@/components/features";
+} from "@/components/shared";
+import { TourSelect, useTourSelection } from "@/components/tours/TourSelect";
 import { useAuth } from "@/context/AuthContext";
 import { useAction, useApi } from "@/hooks/use-api";
 import { api } from "@/lib/api";
 import { cn, localToday } from "@/lib/utils";
-import type {
-  AttendanceRecord,
-  AttendanceStatus,
-  Checkpoint,
-  Participant,
-  Tour,
-} from "@/types/api";
+import type { AttendanceRecord, AttendanceStatus, Checkpoint, Participant, Tour } from "@/types";
 
 const STATUSES: AttendanceStatus[] = ["present", "late", "absent"];
 const LOCK_AFTER_MS = 24 * 60 * 60 * 1000;

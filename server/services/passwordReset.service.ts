@@ -1,4 +1,4 @@
-import pool from "../db";
+import pool from "../database/db";
 import { createResetToken, hashResetToken } from "./token.service";
 
 /** Creates a single-use link that is valid for one hour. */
