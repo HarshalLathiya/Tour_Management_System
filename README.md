@@ -322,3 +322,7 @@ Attendance records older than 24 hours are locked by a database trigger. Only an
 ## License
 
 MIT
+
+## Author
+
+Developed by Lathiya Harshal
