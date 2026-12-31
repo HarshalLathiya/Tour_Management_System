@@ -1,377 +1,154 @@
-import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
-import request from "supertest";
+import { describe, expect, it, vi } from "vitest";
+import { createUser, app, pool, request } from "../testing";
+import { createResetLink } from "../services/passwordReset.service";
 
-// Hoist mock functions before vi.mock calls
-const { mockQuery } = vi.hoisted(() => ({
-  mockQuery: vi.fn(),
-}));
+const PASSWORD = "correct-horse";
+const post = (path: string, body: object) => request(app).post(`/api/auth${path}`).send(body);
+const newEmail = () => `auth-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
 
-// Mock pg pool before imports
-vi.mock("../db", () => ({
-  default: { query: mockQuery },
-}));
+async function register() {
+  const email = newEmail();
+  const res = await post("/register", { email, password: PASSWORD, name: "New User" });
+  return { email, res, ...res.body.data };
+}
 
-// Mock bcryptjs
-vi.mock("bcryptjs", () => ({
-  __esModule: true,
-  default: {
-    hash: vi.fn().mockResolvedValue("$2a$10$hashedpasswordmockvalue"),
-    compare: vi.fn(),
-  },
-}));
-
-// Mock jsonwebtoken
-vi.mock("jsonwebtoken", () => ({
-  __esModule: true,
-  default: {
-    sign: vi.fn((payload, secret) => `mock_token_${payload.id}`),
-    verify: vi.fn(),
-  },
-}));
-
-import app from "../index";
-import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
-
-describe("Auth API Routes", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+describe("registration", () => {
+  it("always creates a tourist, even when another role is requested", async () => {
+    const res = await post("/register", {
+      email: newEmail(),
+      password: PASSWORD,
+      name: "Mallory",
+      role: "admin",
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.data.user.role).toBe("tourist");
+    const { rows } = await pool.query("SELECT role FROM users WHERE id = $1", [
+      res.body.data.user.id,
+    ]);
+    expect(rows[0].role).toBe("tourist");
   });
 
-  afterAll(() => {
-    vi.restoreAllMocks();
+  it("treats emails as case-insensitive", async () => {
+    const { email } = await register();
+    const again = await post("/register", {
+      email: email.toUpperCase(),
+      password: PASSWORD,
+      name: "Copy",
+    });
+    expect(again.status).toBe(409);
+    expect((await post("/login", { email: email.toUpperCase(), password: PASSWORD })).status).toBe(
+      200
+    );
   });
 
-  describe("POST /api/auth/register", () => {
-    it("should register a new user successfully", async () => {
-      // Mock: no existing user
-      mockQuery.mockResolvedValueOnce({ rows: [] });
-      // Mock: insert user returns id
-      mockQuery.mockResolvedValueOnce({ rows: [{ id: 1 }] });
+  it.each([
+    ["an invalid email", { email: "nope", password: PASSWORD, name: "Someone" }],
+    ["a short password", { email: "a@example.com", password: "short", name: "Someone" }],
+    ["a missing name", { email: "a@example.com", password: PASSWORD }],
+  ])("rejects %s", async (_label, body) => {
+    expect((await post("/register", body)).status).toBe(400);
+  });
+});
 
-      const response = await request(app).post("/api/auth/register").send({
-        email: "newuser@example.com",
-        password: "password123",
-        name: "New User",
-        role: "tourist",
-      });
-
-      expect(response.status).toBe(201);
-      expect(response.body).toHaveProperty("message", "User registered successfully");
-      expect(response.body).toHaveProperty("token");
-      expect(response.body.user).toMatchObject({
-        id: 1,
-        email: "newuser@example.com",
-        name: "New User",
-        role: "tourist",
-      });
-
-      // Verify password was hashed
-      expect(bcrypt.hash).toHaveBeenCalledWith("password123", 10);
-
-      // Verify token was signed
-      expect(jwt.sign).toHaveBeenCalledWith(
-        { id: 1, email: "newuser@example.com", role: "tourist" },
-        process.env.JWT_SECRET,
-        { expiresIn: "24h" }
-      );
-    });
-
-    it("should return 409 if user already exists", async () => {
-      // Mock: existing user found
-      mockQuery.mockResolvedValueOnce({ rows: [{ id: 42 }] });
-
-      const response = await request(app).post("/api/auth/register").send({
-        email: "existing@example.com",
-        password: "password123",
-        name: "Existing User",
-      });
-
-      expect(response.status).toBe(409);
-      expect(response.body).toHaveProperty("error", "User already exists");
-
-      // Should not attempt to hash password or create user
-      expect(bcrypt.hash).not.toHaveBeenCalled();
-    });
-
-    it("should return 400 for invalid email", async () => {
-      const response = await request(app).post("/api/auth/register").send({
-        email: "not-an-email",
-        password: "password123",
-        name: "Test User",
-      });
-
-      expect(response.status).toBe(400);
-      expect(response.body).toHaveProperty("error", "Validation failed");
-      expect(response.body.details).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            field: "email",
-            message: expect.stringContaining("email"),
-          }),
-        ])
-      );
-    });
-
-    it("should return 400 for short password", async () => {
-      const response = await request(app).post("/api/auth/register").send({
-        email: "test@example.com",
-        password: "short",
-        name: "Test User",
-      });
-
-      expect(response.status).toBe(400);
-      expect(response.body.details).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            field: "password",
-            message: expect.stringContaining("8 characters"),
-          }),
-        ])
-      );
-    });
-
-    it("should return 400 for missing required fields", async () => {
-      const response = await request(app).post("/api/auth/register").send({});
-
-      expect(response.status).toBe(400);
-      expect(response.body).toHaveProperty("error", "Validation failed");
-    });
-
-    it("should default to tourist role if not specified", async () => {
-      mockQuery.mockResolvedValueOnce({ rows: [] });
-      mockQuery.mockResolvedValueOnce({ rows: [{ id: 5 }] });
-
-      const response = await request(app).post("/api/auth/register").send({
-        email: "tourist@example.com",
-        password: "password123",
-        name: "Tourist User",
-      });
-
-      expect(response.status).toBe(201);
-      expect(response.body.user.role).toBe("tourist");
-    });
+describe("login and sessions", () => {
+  it("gives the same answer for an unknown email and a wrong password", async () => {
+    const { email } = await register();
+    const wrong = await post("/login", { email, password: "wrong-password" });
+    const unknown = await post("/login", { email: newEmail(), password: PASSWORD });
+    expect(wrong.status).toBe(401);
+    expect(unknown.status).toBe(401);
+    expect(wrong.body).toEqual(unknown.body);
   });
 
-  describe("POST /api/auth/login", () => {
-    it("should login with valid credentials", async () => {
-      const mockUser = {
-        id: 10,
-        email: "user@example.com",
-        password_hash: "$2a$10$hashedpassword",
-        name: "Test User",
-        role: "admin",
-      };
-
-      // Mock: user found
-      mockQuery.mockResolvedValueOnce({ rows: [mockUser] });
-      // Mock: password matches
-      (bcrypt.compare as ReturnType<typeof vi.fn>).mockResolvedValueOnce(true);
-
-      const response = await request(app).post("/api/auth/login").send({
-        email: "user@example.com",
-        password: "correctpassword",
-      });
-
-      expect(response.status).toBe(200);
-      expect(response.body).toHaveProperty("message", "Login successful");
-      expect(response.body).toHaveProperty("token");
-      expect(response.body).toHaveProperty("refreshToken");
-      expect(response.body.user).toMatchObject({
-        id: 10,
-        email: "user@example.com",
-        name: "Test User",
-        role: "admin",
-      });
-
-      expect(bcrypt.compare).toHaveBeenCalledWith("correctpassword", mockUser.password_hash);
-      expect(jwt.sign).toHaveBeenCalledTimes(2); // access + refresh tokens
-    });
-
-    it("should return 401 for non-existent user", async () => {
-      // Mock: no user found
-      mockQuery.mockResolvedValueOnce({ rows: [] });
-
-      const response = await request(app).post("/api/auth/login").send({
-        email: "nonexistent@example.com",
-        password: "anypassword",
-      });
-
-      expect(response.status).toBe(401);
-      expect(response.body).toHaveProperty("error", "Invalid credentials");
-      expect(bcrypt.compare).not.toHaveBeenCalled();
-    });
-
-    it("should return 401 for wrong password", async () => {
-      const mockUser = {
-        id: 15,
-        email: "user@example.com",
-        password_hash: "$2a$10$hashedpassword",
-        name: "Test User",
-        role: "guide",
-      };
-
-      mockQuery.mockResolvedValueOnce({ rows: [mockUser] });
-      (bcrypt.compare as ReturnType<typeof vi.fn>).mockResolvedValueOnce(false);
-
-      const response = await request(app).post("/api/auth/login").send({
-        email: "user@example.com",
-        password: "wrongpassword",
-      });
-
-      expect(response.status).toBe(401);
-      expect(response.body).toHaveProperty("error", "Invalid credentials");
-    });
-
-    it("should return 400 for invalid email format", async () => {
-      const response = await request(app).post("/api/auth/login").send({
-        email: "not-an-email",
-        password: "anypassword",
-      });
-
-      expect(response.status).toBe(400);
-      expect(response.body).toHaveProperty("error", "Validation failed");
-    });
+  it("never returns the password hash", async () => {
+    const { token, res } = await register();
+    const profile = await request(app)
+      .get("/api/auth/profile")
+      .set("Authorization", `Bearer ${token}`);
+    expect(profile.status).toBe(200);
+    expect(JSON.stringify([res.body, profile.body])).not.toMatch(/password|\$2[aby]\$/);
   });
 
-  describe("POST /api/auth/refresh", () => {
-    it("should refresh token with valid refresh token", async () => {
-      const mockUser = {
-        id: 20,
-        email: "user@example.com",
-        name: "Test User",
-        role: "tourist",
-      };
-
-      // Mock: JWT verify succeeds
-      (jwt.verify as ReturnType<typeof vi.fn>).mockReturnValueOnce({
-        id: 20,
-        email: "user@example.com",
-      });
-
-      // Mock: user found in DB
-      mockQuery.mockResolvedValueOnce({ rows: [mockUser] });
-
-      const response = await request(app).post("/api/auth/refresh").send({
-        refreshToken: "valid_refresh_token_mock",
-      });
-
-      expect(response.status).toBe(200);
-      expect(response.body).toHaveProperty("token");
-      expect(response.body.user).toMatchObject({
-        id: 20,
-        email: "user@example.com",
-        name: "Test User",
-        role: "tourist",
-      });
-
-      expect(jwt.verify).toHaveBeenCalledWith(
-        "valid_refresh_token_mock",
-        process.env.JWT_REFRESH_SECRET
-      );
-    });
-
-    it("should return 403 for invalid refresh token", async () => {
-      // Mock: JWT verify throws error
-      (jwt.verify as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
-        throw new Error("Invalid token");
-      });
-
-      const response = await request(app).post("/api/auth/refresh").send({
-        refreshToken: "invalid_token",
-      });
-
-      expect(response.status).toBe(403);
-      expect(response.body).toHaveProperty("error", "Invalid refresh token");
-    });
-
-    it("should return 404 if user no longer exists", async () => {
-      (jwt.verify as ReturnType<typeof vi.fn>).mockReturnValueOnce({
-        id: 999,
-        email: "deleted@example.com",
-      });
-
-      // Mock: user not found
-      mockQuery.mockResolvedValueOnce({ rows: [] });
-
-      const response = await request(app).post("/api/auth/refresh").send({
-        refreshToken: "valid_token_but_user_deleted",
-      });
-
-      expect(response.status).toBe(404);
-      expect(response.body).toHaveProperty("error", "User not found");
-    });
+  it("answers 401 to missing and invalid tokens, so the client knows to refresh", async () => {
+    expect((await request(app).get("/api/auth/profile")).status).toBe(401);
+    const bad = await request(app).get("/api/auth/profile").set("Authorization", "Bearer x.y.z");
+    expect(bad.status).toBe(401);
   });
 
-  describe("GET /api/auth/profile", () => {
-    it("should return user profile with valid token", async () => {
-      const mockUser = {
-        id: 30,
-        email: "profile@example.com",
-        name: "Profile User",
-        role: "guide",
-        created_at: "2025-01-01T00:00:00Z",
-      };
+  it("does not accept a refresh token as an access token", async () => {
+    const { refreshToken } = await register();
+    const res = await request(app)
+      .get("/api/auth/profile")
+      .set("Authorization", `Bearer ${refreshToken}`);
+    expect(res.status).toBe(401);
+  });
 
-      // Mock: JWT verify succeeds
-      (jwt.verify as ReturnType<typeof vi.fn>).mockReturnValueOnce({
-        id: 30,
-        email: "profile@example.com",
-        role: "guide",
-      });
+  it("refreshes a session and revokes it when the password changes", async () => {
+    const { token, refreshToken } = await register();
+    expect((await post("/refresh", { refreshToken })).status).toBe(200);
 
-      // Mock: user found in DB
-      mockQuery.mockResolvedValueOnce({ rows: [mockUser] });
+    const change = (body: object) =>
+      request(app)
+        .put("/api/auth/change-password")
+        .set("Authorization", `Bearer ${token}`)
+        .send(body);
+    expect((await change({ currentPassword: PASSWORD, newPassword: "1" })).status).toBe(400);
+    expect((await change({ currentPassword: "wrong", newPassword: "new-password" })).status).toBe(
+      400
+    );
+    expect((await change({ currentPassword: PASSWORD, newPassword: "new-password" })).status).toBe(
+      200
+    );
+    expect((await post("/refresh", { refreshToken })).status).toBe(401);
+    expect((await change({ currentPassword: "new-password", newPassword: PASSWORD })).status).toBe(
+      401
+    );
+  });
+});
 
-      const response = await request(app)
-        .get("/api/auth/profile")
-        .set("Authorization", "Bearer valid_token");
+describe("password reset", () => {
+  it("does not reveal whether an account exists or print links outside development", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { email } = await register();
+    const known = await post("/forgot-password", { email });
+    const unknown = await post("/forgot-password", { email: newEmail() });
+    expect(known.body).toEqual(unknown.body);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
 
-      expect(response.status).toBe(200);
-      expect(response.body.user).toMatchObject({
-        id: 30,
-        email: "profile@example.com",
-        name: "Profile User",
-        role: "guide",
-      });
-    });
+  it("works once and then expires", async () => {
+    const { email, user } = await register();
+    const token = new URL(await createResetLink(user.id)).searchParams.get("token");
+    expect((await post("/reset-password", { token, password: "brand-new-pass" })).status).toBe(200);
+    expect((await post("/reset-password", { token, password: "other-password" })).status).toBe(400);
+    expect((await post("/login", { email, password: "brand-new-pass" })).status).toBe(200);
+  });
 
-    it("should return 401 without authorization header", async () => {
-      const response = await request(app).get("/api/auth/profile");
+  it("rejects an expired link", async () => {
+    const { user } = await register();
+    const token = new URL(await createResetLink(user.id)).searchParams.get("token");
+    await pool.query(
+      "UPDATE password_reset_tokens SET expires_at = now() - interval '1 minute' WHERE user_id = $1",
+      [user.id]
+    );
+    expect((await post("/reset-password", { token, password: "brand-new-pass" })).status).toBe(400);
+  });
+});
 
-      expect(response.status).toBe(401);
-      expect(response.body).toHaveProperty("error");
-    });
+describe("user administration", () => {
+  it("is closed to everyone but admins", async () => {
+    for (const role of ["guide", "tourist"] as const) {
+      const user = await createUser(role);
+      expect((await user.get("/users")).status).toBe(403);
+      expect((await user.put(`/users/${user.id}/role`, { role: "admin" })).status).toBe(403);
+    }
+  });
 
-    it("should return 403 with invalid token", async () => {
-      (jwt.verify as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
-        throw new Error("Invalid token");
-      });
-
-      const response = await request(app)
-        .get("/api/auth/profile")
-        .set("Authorization", "Bearer invalid_token");
-
-      expect(response.status).toBe(403);
-      expect(response.body).toHaveProperty("error");
-    });
-
-    it("should return 404 if user not found", async () => {
-      (jwt.verify as ReturnType<typeof vi.fn>).mockReturnValueOnce({
-        id: 888,
-        email: "ghost@example.com",
-        role: "tourist",
-      });
-
-      // Mock: user not found in DB
-      mockQuery.mockResolvedValueOnce({ rows: [] });
-
-      const response = await request(app)
-        .get("/api/auth/profile")
-        .set("Authorization", "Bearer valid_token");
-
-      expect(response.status).toBe(404);
-      expect(response.body).toHaveProperty("error", "User not found");
-    });
+  it("applies a role change to existing sessions immediately", async () => {
+    const [admin, tourist] = [await createUser("admin"), await createUser("tourist")];
+    expect((await tourist.get("/expenses")).status).toBe(403);
+    expect((await admin.put(`/users/${tourist.id}/role`, { role: "guide" })).status).toBe(200);
+    expect((await tourist.get("/expenses")).status).toBe(200);
   });
 });

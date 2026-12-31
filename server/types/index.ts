@@ -1,112 +1,76 @@
 import type { Request } from "express";
 
-// ─── User Roles ──────────────────────────────────────────────────────────────
 export type UserRole = "admin" | "guide" | "tourist";
+export type TourStatus = "draft" | "planned" | "ongoing" | "completed" | "cancelled";
+export type Severity = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
 
-// ─── Database Row Types ──────────────────────────────────────────────────────
 export interface UserRow {
   id: number;
   email: string;
   password_hash: string;
   name: string;
   role: UserRole;
+  phone: string | null;
+  emergency_contact_name: string | null;
+  emergency_contact_phone: string | null;
+  health_notes: string | null;
+  token_version: number;
   created_at: Date;
 }
 
+export type SafeUser = Omit<UserRow, "password_hash" | "token_version">;
+
+/** NUMERIC columns arrive as strings so that money never loses precision. */
 export interface TourRow {
   id: number;
   name: string;
   description: string | null;
   start_date: string | null;
   end_date: string | null;
+  starting_point: string | null;
   destination: string | null;
-  price: number | null;
-  status: "planned" | "ongoing" | "completed" | "cancelled";
+  price: string | null;
+  status: TourStatus;
   content: string | null;
+  planned_participants: number | null;
+  max_participants: number | null;
   assigned_leader_id: number | null;
-  leader_assigned_at: Date | null;
+  published_at: Date | null;
+  archived_at: Date | null;
+  created_by: number | null;
+  created_at: Date;
+  leader_name: string | null;
+  leader_email: string | null;
   participant_count: number;
-  created_at: Date;
-  // Joined fields from user table
-  leader_name?: string;
-  leader_email?: string;
-}
-
-export interface StateRow {
-  id: number;
-  name: string;
-  code: string | null;
-  created_at: Date;
-}
-
-export interface CityRow {
-  id: number;
-  name: string;
-  state_id: number;
-  state_name?: string;
-  created_at: Date;
-}
-
-export interface PlaceRow {
-  id: number;
-  name: string;
-  city_id: number;
-  city_name?: string;
-  state_name?: string;
-  latitude: number | null;
-  longitude: number | null;
-  description: string | null;
-  category: "HISTORICAL" | "NATURAL" | "CULTURAL" | "RELIGIOUS" | "ENTERTAINMENT" | "OTHER";
-  created_at: Date;
-}
-
-export interface CheckpointRow {
-  id: number;
-  route_id: number;
-  place_id: number | null;
-  name: string;
-  description: string | null;
-  sequence_order: number;
-  latitude: number | null;
-  longitude: number | null;
-  status: "PENDING" | "ARRIVED" | "DEPARTED" | "SKIPPED";
-  created_at: Date;
 }
 
 export interface IncidentRow {
   id: number;
   tour_id: number;
-  reported_by: number;
+  reported_by: number | null;
   title: string;
   description: string;
   location: string | null;
-  severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-  status: "OPEN" | "RESOLVED";
+  severity: Severity;
+  status: "OPEN" | "IN_PROGRESS" | "RESOLVED";
+  incident_type: "SOS" | "HEALTH" | "GENERAL";
+  health_category: string | null;
   created_at: Date;
-  updated_at: Date;
 }
 
-// ─── JWT Payload ─────────────────────────────────────────────────────────────
-export interface JwtPayload {
+export interface TokenPayload {
+  id: number;
+  /** Must match users.token_version, so bumping that column revokes every issued token. */
+  tv: number;
+}
+
+export interface Actor {
   id: number;
   email: string;
+  name: string;
   role: UserRole;
-  iat?: number;
-  exp?: number;
 }
 
-// ─── Authenticated Request ───────────────────────────────────────────────────
 export interface AuthenticatedRequest extends Request {
-  user?: JwtPayload;
-}
-
-// ─── MySQL Result Types ──────────────────────────────────────────────────────
-export interface InsertResult {
-  insertId: number;
-  affectedRows: number;
-}
-
-export interface UpdateResult {
-  affectedRows: number;
-  changedRows: number;
+  user?: Actor;
 }

@@ -128,7 +128,9 @@
 
   body {
     @apply bg-background text-foreground antialiased;
-    font-feature-settings: "rlig" 1, "calt" 1;
+    font-feature-settings:
+      "rlig" 1,
+      "calt" 1;
   }
 
   /* Focus visible styles for accessibility */
@@ -226,6 +228,10 @@
   }
 
   /* Status badges for tours */
+  .status-draft {
+    @apply badge bg-warning/10 text-warning;
+  }
+
   .status-planned {
     @apply badge bg-primary-100 text-primary-700;
   }

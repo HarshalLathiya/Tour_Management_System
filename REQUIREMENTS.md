@@ -105,14 +105,14 @@ The system handles:
 **Status**: Implemented
 
 - [x] Secure login & registration
-- [x] JWT access tokens (24h expiry)
+- [x] JWT access tokens (1h expiry)
 - [x] JWT refresh tokens (7d expiry)
 - [x] Role-based middleware enforcement
 - [x] Password hashing (bcryptjs)
 
 **Pending**:
 
-- [ ] Password reset flow
+- [x] Password reset flow (admin passes on the link; no email provider yet)
 - [ ] Email verification (optional)
 
 ---
@@ -169,9 +169,9 @@ The system handles:
 
 ---
 
-### 4. Budget & Fee Management ⚠️
+### 4. Budget & Fee Management ✅
 
-**Status**: Partially Implemented
+**Status**: Implemented
 
 **Required Features:**
 
@@ -179,9 +179,9 @@ The system handles:
 - [x] Per-participant fee field
 - [x] Spent amount tracking
 - [x] Expense categorization (TRANSPORT, ACCOMMODATION, FOOD, MISC)
-- [ ] **Automatic fee calculation** ❌ (Phase 2 Priority)
+- [x] **Automatic fee calculation** (budget / planned headcount, fixed at publish)
   - Formula: `per_participant_fee = total_budget / participant_count`
-- [ ] **Read-only enforcement for leaders/participants** ⚠️
+- [x] **Read-only enforcement for leaders/participants**
 
 **Database Tables:**
 
@@ -221,16 +221,16 @@ The system handles:
 
 ---
 
-### 6. Reporting System ⚠️
+### 6. Reporting System ⚠️ (file uploads missing)
 
 **Status**: Basic Implementation
 
 **Required Features:**
 
 - [x] Announcements system
-- [x] File upload support (text, images, documents)
-- [ ] **Daily reports by leaders** ⚠️ (Phase 3 Priority)
-- [ ] **Archived and searchable reports** ⚠️ (Phase 3 Priority)
+- [ ] File upload support (text, images, documents)
+- [x] **Daily reports by leaders**
+- [x] **Archived and searchable reports**
 
 **Database Tables:**
 
@@ -329,10 +329,10 @@ server/
 
 ### Tables to Add (Phase 2):
 
-- [ ] `attendance_audit` - Immutability audit trail
-- [ ] `incident_timeline` - SOS incident lifecycle
-- [ ] `emergency_contacts` - Participant emergency contacts
-- [ ] `tour_participants` - Many-to-many relationship (tours ↔ users)
+- [x] Attendance corrections - recorded in `audit_logs`
+- [x] `incident_timeline` - SOS incident lifecycle
+- [x] Emergency contacts - columns on `users`
+- [x] `tour_participants` - Many-to-many relationship (tours ↔ users)
 
 ### Schema Modifications (Phase 1): ✅ COMPLETE
 
@@ -373,7 +373,7 @@ server/
 - [x] Basic statistics
 - [x] **Leader assignment UI** ✅ (Phase 1 - LeaderAssignment component)
 - [x] **Attendance reports viewer** ✅ (Existing attendance page)
-- [ ] **Leader daily reports viewer** ⚠️ (Phase 3)
+- [x] **Leader daily reports viewer**
 - [x] **SOS alert monitor** ✅ (Phase 2 - Real-time SSE notifications)
 - [ ] **Analytics/historical records** ⚠️ (Phase 3)
 
@@ -382,7 +382,7 @@ server/
 - [x] **"My Assigned Tours" page** ✅ (Phase 1 - API endpoint implemented)
 - [x] Tour details viewer
 - [x] **Attendance verification panel** ✅ (Existing attendance page)
-- [ ] **Daily report upload form** ❌ (Phase 3)
+- [x] **Daily report upload form**
 - [x] **SOS alert dashboard** ✅ (Phase 2 - Real-time SSE notifications)
 
 **Participant Dashboard** (`/dashboard` - role: tourist):
@@ -408,9 +408,9 @@ server/
 #### 4. Data Visualization ⚠️
 
 - [ ] **Attendance charts/tables** ⚠️ (Phase 3)
-- [ ] **Budget utilization display** ⚠️
-- [ ] **SOS alert notifications** ❌ (Phase 2)
-- [ ] **Report listings** ⚠️
+- [x] **Budget utilization display**
+- [x] **SOS alert notifications**
+- [x] **Report listings**
 
 ---
 

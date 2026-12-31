@@ -1,59 +1,65 @@
-import { pathToFileURL, fileURLToPath } from "url";
-import path from "path";
-import dotenv from "dotenv";
-
-// Load environment variables first
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-dotenv.config({ path: path.resolve(__dirname, "../.env.local") });
-dotenv.config({ path: path.resolve(__dirname, "../.env") });
-
-import express from "express";
+import { pathToFileURL } from "url";
+import "./db"; // loads the environment before anything reads it
 import cors from "cors";
-import authRoutes from "./routes/auth";
-import locationRoutes from "./routes/locations";
-import itineraryRoutes from "./routes/itineraries";
-import toursRoutes from "./routes/tours";
-import attendanceRoutes from "./routes/attendance";
-import budgetRoutes from "./routes/budgets";
-import expenseRoutes from "./routes/expenses";
-import safetyRoutes from "./routes/safety";
-import incidentRoutes from "./routes/incidents";
-import announcementRoutes from "./routes/announcements";
-import auditLogRoutes from "./routes/auditLogs";
-import notificationRoutes from "./routes/notifications";
+import express from "express";
 import { errorHandler } from "./middleware/errorHandler";
-import { authLimiter, apiLimiter } from "./middleware/rateLimiter";
+import { apiLimiter } from "./middleware/rateLimiter";
+import announcementRoutes from "./routes/announcements";
+import attendanceRoutes from "./routes/attendance";
+import auditLogRoutes from "./routes/auditLogs";
+import authRoutes from "./routes/auth";
+import budgetRoutes from "./routes/budgets";
+import dashboardRoutes from "./routes/dashboard";
+import expenseRoutes from "./routes/expenses";
+import incidentRoutes from "./routes/incidents";
+import itineraryRoutes from "./routes/itineraries";
+import locationRoutes from "./routes/locations";
+import notificationRoutes from "./routes/notifications";
+import safetyRoutes from "./routes/safety";
+import tourRoutes from "./routes/tours";
+import userRoutes from "./routes/users";
+import { startEscalationTimer } from "./services/escalation.service";
+import { assertTokenConfig } from "./services/token.service";
+
+assertTokenConfig();
 
 const app = express();
+app.disable("x-powered-by");
+// Set to the number of proxies in front of the API, so rate limits see real client addresses
+app.set("trust proxy", Number(process.env.TRUST_PROXY) || 0);
 
-app.use(cors());
-app.use(express.json());
+app.use((_req, res, next) => {
+  res.set({ "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" });
+  next();
+});
+app.use(cors({ origin: process.env.FRONTEND_URL || "http://localhost:3000" }));
+app.use(express.json({ limit: "200kb" }));
+app.use("/api", apiLimiter);
 
-// Apply rate limiters
-app.use("/api/auth", authLimiter, authRoutes);
-app.use("/api/locations", apiLimiter, locationRoutes);
-app.use("/api/itineraries", apiLimiter, itineraryRoutes);
-app.use("/api/tours", apiLimiter, toursRoutes);
-app.use("/api/attendance", apiLimiter, attendanceRoutes);
-app.use("/api/budgets", apiLimiter, budgetRoutes);
-app.use("/api/expenses", apiLimiter, expenseRoutes);
-app.use("/api/safety", apiLimiter, safetyRoutes);
-app.use("/api/incidents", apiLimiter, incidentRoutes);
-app.use("/api/announcements", apiLimiter, announcementRoutes);
-app.use("/api/audit-logs", apiLimiter, auditLogRoutes);
+app.use("/api/auth", authRoutes);
+app.use("/api/users", userRoutes);
+app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/tours", tourRoutes);
+app.use("/api/locations", locationRoutes);
+app.use("/api/itineraries", itineraryRoutes);
+app.use("/api/attendance", attendanceRoutes);
+app.use("/api/budgets", budgetRoutes);
+app.use("/api/expenses", expenseRoutes);
+app.use("/api/safety", safetyRoutes);
+app.use("/api/incidents", incidentRoutes);
+app.use("/api/announcements", announcementRoutes);
+app.use("/api/audit-logs", auditLogRoutes);
 app.use("/api/notifications", notificationRoutes);
 
-// Global error handler — must be last
+app.use((_req, res) => {
+  res.status(404).json({ success: false, error: "Not found" });
+});
 app.use(errorHandler);
 
-// Export app for testing
 export default app;
 
-// Only start server if file is run directly
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const PORT = process.env.PORT || 3001;
-  app.listen(PORT, () => {
-    console.warn(`Server running on port ${PORT}`);
-  });
+  const port = Number(process.env.PORT) || 3001;
+  app.listen(port, () => console.warn(`Server running on port ${port}`));
+  startEscalationTimer();
 }

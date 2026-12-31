@@ -1,93 +1,78 @@
 import express from "express";
-import { authenticateToken, authorizeRoles } from "../middleware/auth";
-import { validate, tourSchemas } from "../middleware/validation";
-import { asyncHandler } from "../middleware/errorHandler";
+import { checkpointController } from "../controllers/checkpoint.controller";
+import { participantController } from "../controllers/participant.controller";
+import { reportController } from "../controllers/report.controller";
 import { tourController } from "../controllers/tour.controller";
-
-const router = express.Router();
+import { authenticateToken, authorizeRoles } from "../middleware/auth";
+import { asyncHandler } from "../middleware/errorHandler";
+import { tourSchemas, validate } from "../middleware/validation";
 
 /**
- * Tour Routes - Delegates to TourController
- * Following MVC pattern: Routes define endpoints, Controllers handle logic
+ * Role checks here are the coarse filter. Whether someone belongs to a particular tour
+ * is decided in the controllers through access.service.
  */
+const router = express.Router();
+router.use(authenticateToken);
 
-// GET /api/tours - Get all tours (with optional filters)
-router.get(
-  "/",
-  asyncHandler((req, res) => tourController.getAllTours(req, res))
-);
+const admin = authorizeRoles("admin");
+const staff = authorizeRoles("admin", "guide");
+const tourist = authorizeRoles("tourist");
 
-// GET /api/tours/upcoming - Get upcoming tours
-router.get(
-  "/upcoming",
-  asyncHandler((req, res) => tourController.getUpcomingTours(req, res))
-);
+router.get("/", asyncHandler(tourController.list));
+router.get("/joinable", tourist, asyncHandler(tourController.listJoinable));
+router.get("/:id", asyncHandler(tourController.getById));
+router.post("/", admin, validate(tourSchemas.create), asyncHandler(tourController.create));
+router.put("/:id", admin, validate(tourSchemas.update), asyncHandler(tourController.update));
+router.delete("/:id", admin, asyncHandler(tourController.remove));
 
-// GET /api/tours/ongoing - Get ongoing tours
-router.get(
-  "/ongoing",
-  asyncHandler((req, res) => tourController.getOngoingTours(req, res))
-);
-
-// GET /api/tours/completed - Get completed tours
-router.get(
-  "/completed",
-  asyncHandler((req, res) => tourController.getCompletedTours(req, res))
-);
-
-// GET /api/tours/my-assigned - Get tours assigned to current leader
-router.get(
-  "/my-assigned",
-  authenticateToken,
-  asyncHandler((req, res) => tourController.getMyAssignedTours(req, res))
-);
-
-// GET /api/tours/:id - Get single tour
-router.get(
-  "/:id",
-  asyncHandler((req, res) => tourController.getTourById(req, res))
-);
-
-// POST /api/tours - Create new tour (Admin only)
+// Lifecycle
 router.post(
-  "/",
-  authenticateToken,
-  authorizeRoles("admin"),
-  validate(tourSchemas.create),
-  asyncHandler((req, res) => tourController.createTour(req, res))
+  "/:id/status",
+  staff,
+  validate(tourSchemas.status),
+  asyncHandler(tourController.setStatus)
 );
+router.post("/:id/archive", admin, asyncHandler(tourController.archive));
+router.get("/:id/summary", staff, asyncHandler(tourController.summary));
 
-// PUT /api/tours/:id - Update tour (Admin only)
-router.put(
-  "/:id",
-  authenticateToken,
-  authorizeRoles("admin"),
-  validate(tourSchemas.update),
-  asyncHandler((req, res) => tourController.updateTour(req, res))
-);
-
-// PUT /api/tours/:id/assign-leader - Assign leader to tour (Admin only)
+// Guide
 router.put(
   "/:id/assign-leader",
-  authenticateToken,
-  authorizeRoles("admin"),
-  asyncHandler((req, res) => tourController.assignLeader(req, res))
+  admin,
+  validate(tourSchemas.leader),
+  asyncHandler(tourController.assignLeader)
 );
+router.delete("/:id/assign-leader", admin, asyncHandler(tourController.unassignLeader));
 
-// DELETE /api/tours/:id/assign-leader - Unassign leader from tour (Admin only)
-router.delete(
-  "/:id/assign-leader",
-  authenticateToken,
-  authorizeRoles("admin"),
-  asyncHandler((req, res) => tourController.unassignLeader(req, res))
+// Participants
+router.post("/:id/join", tourist, asyncHandler(participantController.join));
+router.post("/:id/leave", tourist, asyncHandler(participantController.leave));
+router.get("/:id/participants", staff, asyncHandler(participantController.list));
+router.post(
+  "/:id/participants",
+  admin,
+  validate(tourSchemas.participant),
+  asyncHandler(participantController.add)
 );
+router.delete("/:id/participants/:userId", admin, asyncHandler(participantController.remove));
 
-// DELETE /api/tours/:id - Delete tour (Admin only)
-router.delete(
-  "/:id",
-  authenticateToken,
-  authorizeRoles("admin"),
-  asyncHandler((req, res) => tourController.deleteTour(req, res))
+// Checkpoints
+router.get("/:id/checkpoints", asyncHandler(checkpointController.list));
+router.post(
+  "/:id/checkpoints",
+  staff,
+  validate(tourSchemas.checkpoint),
+  asyncHandler(checkpointController.create)
+);
+router.delete("/:id/checkpoints/:checkpointId", staff, asyncHandler(checkpointController.remove));
+
+// Daily reports
+router.get("/:id/reports", staff, asyncHandler(reportController.list));
+router.post(
+  "/:id/reports",
+  staff,
+  validate(tourSchemas.report),
+  asyncHandler(reportController.save)
 );
 
 export default router;

@@ -1,97 +1,28 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import request from "supertest";
 import express from "express";
-import { authLimiter, apiLimiter } from "./rateLimiter";
+import request from "supertest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { authLimiter } from "./rateLimiter";
 
-describe("Rate Limiter Middleware", () => {
-  let app: express.Application;
+const app = express();
+app.get("/login", authLimiter, (req, res) => {
+  res.sendStatus(req.query.ok ? 200 : 401);
+});
 
-  beforeEach(() => {
-    app = express();
-    app.use(express.json());
+afterEach(() => vi.unstubAllEnvs());
+
+describe("authLimiter", () => {
+  it("blocks repeated failures but never counts successful requests", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    for (let i = 0; i < 15; i++) {
+      expect((await request(app).get("/login?ok=1")).status).toBe(200);
+    }
+    for (let i = 0; i < 10; i++) {
+      expect((await request(app).get("/login")).status).toBe(401);
+    }
+    expect((await request(app).get("/login")).status).toBe(429);
   });
 
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
-  describe("Test Environment", () => {
-    it("should skip rate limiting in test environment", async () => {
-      vi.stubEnv("NODE_ENV", "test");
-
-      app.use("/test", authLimiter, (req, res) => {
-        res.json({ success: true });
-      });
-
-      // Make 10 requests - should all succeed because rate limiting is skipped
-      for (let i = 0; i < 10; i++) {
-        const response = await request(app).get("/test");
-        expect(response.status).toBe(200);
-      }
-    });
-  });
-
-  describe("Production Environment", () => {
-    it("should enforce rate limiting in production environment", async () => {
-      vi.stubEnv("NODE_ENV", "production");
-
-      // Create a fresh app with strict rate limiter (max 3 requests)
-      const strictApp = express();
-      strictApp.use(express.json());
-
-      // Import fresh to get production mode
-      const { default: rateLimit } = await import("express-rate-limit");
-      const testLimiter = rateLimit({
-        windowMs: 1000, // 1 second
-        max: 3, // Allow 3 requests
-        message: { error: "Rate limit exceeded" },
-      });
-
-      strictApp.use("/test", testLimiter, (req, res) => {
-        res.json({ success: true });
-      });
-
-      // First 3 requests should succeed
-      for (let i = 0; i < 3; i++) {
-        const response = await request(strictApp).get("/test");
-        expect(response.status).toBe(200);
-      }
-
-      // 4th request should be rate limited
-      const response = await request(strictApp).get("/test");
-      expect(response.status).toBe(429);
-      expect(response.body).toHaveProperty("error");
-    });
-  });
-
-  describe("Rate Limiter Headers", () => {
-    it("should include rate limit headers in response", async () => {
-      vi.stubEnv("NODE_ENV", "production");
-
-      const { default: rateLimit } = await import("express-rate-limit");
-      const testLimiter = rateLimit({
-        windowMs: 60000,
-        max: 10,
-        standardHeaders: true,
-      });
-
-      const testApp = express();
-      testApp.use("/test", testLimiter, (req, res) => {
-        res.json({ success: true });
-      });
-
-      const response = await request(testApp).get("/test");
-
-      expect(response.headers).toHaveProperty("ratelimit-limit");
-      expect(response.headers).toHaveProperty("ratelimit-remaining");
-    });
-  });
-
-  describe("Auth Limiter", () => {
-    it("should have stricter limits than API limiter", () => {
-      // Auth limiter: 5 requests per 15 minutes
-      // API limiter: 100 requests per 15 minutes
-      expect(true).toBe(true); // Configuration verified in implementation
-    });
+  it("is off in tests", async () => {
+    for (let i = 0; i < 12; i++) expect((await request(app).get("/login")).status).toBe(401);
   });
 });

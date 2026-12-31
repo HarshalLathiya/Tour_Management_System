@@ -1,244 +1,116 @@
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
-import { User } from "../models/User.model";
-import { AppError } from "../middleware/errorHandler";
-import type { JwtPayload } from "../types";
 import type { Request, Response } from "express";
-import type { AuthenticatedRequest } from "../types";
+import { withTransaction } from "../db";
+import { actorOf } from "../middleware/auth";
+import { AppError } from "../middleware/errorHandler";
+import { User } from "../models";
+import { audit } from "../services/audit.service";
+import { hashResetToken, issueTokens, verifyRefreshToken } from "../services/token.service";
+import { createResetLink } from "../services/passwordReset.service";
+import type { UserRow } from "../types";
 
-const JWT_SECRET = process.env.JWT_SECRET!;
-const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET!;
+const HASH_ROUNDS = 10;
+// Compared against when the email is unknown, so response time does not reveal who has an account
+const DUMMY_HASH = bcrypt.hashSync("no-such-user", HASH_ROUNDS);
 
-if (!JWT_SECRET || !JWT_REFRESH_SECRET) {
-  throw new Error("JWT_SECRET and JWT_REFRESH_SECRET environment variables are required");
-}
+const session = (user: UserRow) => ({
+  ...issueTokens(user),
+  user: { id: user.id, email: user.email, name: user.name, role: user.role },
+});
 
-/**
- * Auth Controller - Handles authentication business logic
- */
-export class AuthController {
-  /**
-   * Register a new user
-   */
+export const authController = {
+  /** Everyone starts as a tourist. Only an admin can grant another role. */
   async register(req: Request, res: Response): Promise<void> {
-    const {
+    const { email, password, name } = req.body;
+    if (await User.findByEmail(email)) throw new AppError(409, "This email is already registered");
+
+    const user = await User.create({
       email,
-      password,
       name,
-      role = "tourist",
-    } = req.body as {
-      email: string;
-      password: string;
-      name: string;
-      role?: string;
-    };
-
-    // Check if user already exists
-    const existingUser = await User.findByEmail(email);
-    if (existingUser) {
-      throw new AppError(409, "User already exists");
-    }
-
-    // Hash password
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    // Create user
-    const result = await User.createUser({
-      email,
-      password: hashedPassword,
-      name,
-      role,
+      password_hash: await bcrypt.hash(password, HASH_ROUNDS),
+      role: "tourist",
     });
+    res.status(201).json({ success: true, data: session(user) });
+  },
 
-    const userId = result.id;
-
-    // Generate token
-    const token = jwt.sign({ id: userId, email, role }, JWT_SECRET, {
-      expiresIn: "24h",
-    });
-
-    res.status(201).json({
-      message: "User registered successfully",
-      token,
-      user: { id: userId, email, name, role },
-    });
-  }
-
-  /**
-   * Login user
-   */
   async login(req: Request, res: Response): Promise<void> {
-    const { email, password } = req.body as { email: string; password: string };
-
-    // Find user by email
+    const { email, password } = req.body;
     const user = await User.findByEmail(email);
-    if (!user) {
-      throw new AppError(401, "Invalid credentials");
-    }
+    const matches = await bcrypt.compare(password, user?.password_hash ?? DUMMY_HASH);
+    if (!user || !matches) throw new AppError(401, "Incorrect email or password");
+    res.json({ success: true, data: session(user) });
+  },
 
-    // Verify password
-    const isValidPassword = await bcrypt.compare(password, user.password_hash);
-    if (!isValidPassword) {
-      throw new AppError(401, "Invalid credentials");
-    }
-
-    // Generate tokens
-    const token = jwt.sign({ id: user.id, email: user.email, role: user.role }, JWT_SECRET, {
-      expiresIn: "24h",
-    });
-
-    const refreshToken = jwt.sign({ id: user.id, email: user.email }, JWT_REFRESH_SECRET, {
-      expiresIn: "7d",
-    });
-
-    res.json({
-      message: "Login successful",
-      token,
-      refreshToken,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-      },
-    });
-  }
-
-  /**
-   * Refresh access token
-   */
   async refresh(req: Request, res: Response): Promise<void> {
-    const { refreshToken } = req.body as { refreshToken: string };
-
-    // Verify refresh token
-    let decoded: JwtPayload;
-    try {
-      decoded = jwt.verify(refreshToken, JWT_REFRESH_SECRET) as JwtPayload;
-    } catch {
-      throw new AppError(403, "Invalid refresh token");
+    const payload = verifyRefreshToken(req.body.refreshToken);
+    const user = payload && (await User.findById(payload.id));
+    if (!user || user.token_version !== payload.tv) {
+      throw new AppError(401, "Session expired. Please sign in again.");
     }
+    res.json({ success: true, data: session(user) });
+  },
 
-    // Find user
-    const user = await User.findByIdSafe(decoded.id);
-    if (!user) {
-      throw new AppError(404, "User not found");
-    }
-
-    // Generate new access token
-    const newToken = jwt.sign({ id: user.id, email: user.email, role: user.role }, JWT_SECRET, {
-      expiresIn: "24h",
-    });
-
-    res.json({
-      token: newToken,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-      },
-    });
-  }
-
-  /**
-   * Get user profile
-   */
   async getProfile(req: Request, res: Response): Promise<void> {
-    const userId = (req as AuthenticatedRequest).user!.id;
+    res.json({ success: true, data: await User.findSafe(actorOf(req).id) });
+  },
 
-    // Find user
-    const user = await User.findByIdSafe(userId);
-    if (!user) {
-      throw new AppError(404, "User not found");
-    }
-
-    res.json({
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-      },
-    });
-  }
-
-  /**
-   * Update user profile
-   */
   async updateProfile(req: Request, res: Response): Promise<void> {
-    const userId = (req as AuthenticatedRequest).user!.id;
-    const { name, email } = req.body as { name?: string; email?: string };
-
-    // Check if email is already taken by another user
-    if (email) {
-      const existingUser = await User.findByEmail(email);
-      if (existingUser && existingUser.id !== userId) {
-        throw new AppError(409, "Email already in use");
-      }
-    }
-
-    // Update profile
-    const updatedUser = await User.updateProfile(userId, { name, email });
-    if (!updatedUser) {
-      throw new AppError(400, "No fields to update");
-    }
-
-    res.json({
-      message: "Profile updated successfully",
-      user: {
-        id: updatedUser.id,
-        email: updatedUser.email,
-        name: updatedUser.name,
-        role: updatedUser.role,
-      },
+    const { id } = actorOf(req);
+    await User.updateById(id, req.body);
+    // Health details are personal, so log which fields changed but not their values
+    await audit(req, {
+      action: "UPDATE_PROFILE",
+      entity: "user",
+      entityId: id,
+      after: { fields: Object.keys(req.body) },
     });
-  }
+    res.json({ success: true, data: await User.findSafe(id) });
+  },
 
-  /**
-   * Change password
-   */
   async changePassword(req: Request, res: Response): Promise<void> {
-    const userId = (req as AuthenticatedRequest).user!.id;
-    const { currentPassword, newPassword } = req.body as {
-      currentPassword: string;
-      newPassword: string;
-    };
-
-    // Find user with password
-    const user = await User.findByIdWithPassword(userId);
-    if (!user) {
-      throw new AppError(404, "User not found");
+    const { id } = actorOf(req);
+    const user = (await User.findById(id))!;
+    if (!(await bcrypt.compare(req.body.currentPassword, user.password_hash))) {
+      throw new AppError(400, "Current password is incorrect");
     }
+    const updated = await User.setPassword(
+      id,
+      await bcrypt.hash(req.body.newPassword, HASH_ROUNDS)
+    );
+    await audit(req, { action: "CHANGE_PASSWORD", entity: "user", entityId: id });
+    res.json({ success: true, message: "Password changed", data: session(updated) });
+  },
 
-    // Verify current password
-    const isValidPassword = await bcrypt.compare(currentPassword, user.password_hash);
-    if (!isValidPassword) {
-      throw new AppError(401, "Current password is incorrect");
+  /** Always gives the same answer, so it cannot be used to find out who has an account. */
+  async forgotPassword(req: Request, res: Response): Promise<void> {
+    const user = await User.findByEmail(req.body.email);
+    if (user) {
+      const link = await createResetLink(user.id);
+      // No email provider is configured yet. Never print live links outside development.
+      if (process.env.NODE_ENV === "development") console.warn(`Password reset link: ${link}`);
     }
-
-    // Hash new password
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
-
-    // Update password
-    await User.updatePassword(userId, hashedPassword);
-
-    res.json({
-      message: "Password changed successfully",
-    });
-  }
-
-  /**
-   * Get all leaders (users with 'guide' role)
-   */
-  async getLeaders(_req: Request, res: Response): Promise<void> {
-    const leaders = await User.getAllLeaders();
-
     res.json({
       success: true,
-      data: leaders,
+      message: "If the account exists, a reset has been requested.",
     });
-  }
-}
+  },
 
-// Export singleton instance
-export const authController = new AuthController();
+  async resetPassword(req: Request, res: Response): Promise<void> {
+    const passwordHash = await bcrypt.hash(req.body.password, HASH_ROUNDS);
+    await withTransaction(async (db) => {
+      const { rows } = await db.query<{ user_id: number }>(
+        `UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP
+         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > CURRENT_TIMESTAMP
+         RETURNING user_id`,
+        [hashResetToken(req.body.token)]
+      );
+      if (!rows[0]) throw new AppError(400, "This reset link is invalid or has expired");
+      await User.setPassword(rows[0].user_id, passwordHash, db);
+      await db.query(
+        "UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE user_id = $1 AND used_at IS NULL",
+        [rows[0].user_id]
+      );
+    });
+    res.json({ success: true, message: "Password updated. You can sign in now." });
+  },
+};

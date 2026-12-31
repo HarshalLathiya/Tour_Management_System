@@ -3,7 +3,7 @@ import pool from "../db";
 import { authenticateToken, authorizeRoles } from "../middleware/auth";
 import { validate, locationSchemas } from "../middleware/validation";
 import { asyncHandler } from "../middleware/errorHandler";
-import type { StateRow, CityRow, PlaceRow } from "../types";
+import { idQuery } from "../utils/request";
 
 const router = express.Router();
 
@@ -12,10 +12,8 @@ const router = express.Router();
 router.get(
   "/states",
   asyncHandler(async (_req, res) => {
-    const result = await pool.query<StateRow>(
-      "SELECT id, name, code, created_at FROM states ORDER BY name"
-    );
-    res.json(result.rows);
+    const result = await pool.query("SELECT id, name, code, created_at FROM states ORDER BY name");
+    res.json({ success: true, data: result.rows });
   })
 );
 
@@ -40,7 +38,7 @@ router.post(
 router.get(
   "/cities",
   asyncHandler(async (req, res) => {
-    const stateId = req.query.state_id ? parseInt(req.query.state_id as string) : null;
+    const stateId = idQuery(req, "state_id");
 
     let query =
       "SELECT c.id, c.name, c.state_id, s.name as state_name, c.created_at FROM cities c JOIN states s ON c.state_id = s.id";
@@ -52,8 +50,8 @@ router.get(
     }
     query += " ORDER BY c.name";
 
-    const result = await pool.query<CityRow>(query, params);
-    res.json(result.rows);
+    const result = await pool.query(query, params);
+    res.json({ success: true, data: result.rows });
   })
 );
 
@@ -78,7 +76,7 @@ router.post(
 router.get(
   "/places",
   asyncHandler(async (req, res) => {
-    const cityId = req.query.city_id ? parseInt(req.query.city_id as string) : null;
+    const cityId = idQuery(req, "city_id");
     const category = req.query.category as string | undefined;
 
     let query =
@@ -99,8 +97,8 @@ router.get(
     }
     query += " ORDER BY p.name";
 
-    const result = await pool.query<PlaceRow>(query, params);
-    res.json(result.rows);
+    const result = await pool.query(query, params);
+    res.json({ success: true, data: result.rows });
   })
 );
 

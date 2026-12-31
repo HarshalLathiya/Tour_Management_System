@@ -5,9 +5,9 @@
   "scripts": {
     "dev": "next dev",
     "server:dev": "nodemon --watch server --ext ts --exec \"npx tsx\" server/index.ts",
-    "server:start": "npx tsx server/index.ts",
-    "db:init": "npx tsx server/init-db.ts",
-    "db:seed": "npx tsx server/seed-db.ts",
+    "server:start": "tsx server/index.ts",
+    "db:init": "tsx server/init-db.ts",
+    "db:seed": "tsx server/seed-db.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
@@ -19,7 +19,9 @@
     "test:ui": "vitest --ui",
     "test:coverage": "vitest --coverage",
     "prepush": "npm run type-check && npm run lint && npm run format:check && npm run test -- --run",
-    "prepare": "husky"
+    "prepare": "husky",
+    "db:migrate": "tsx server/init-db.ts",
+    "db:rollback": "tsx server/init-db.ts down"
   },
   "lint-staged": {
     "*.{ts,tsx}": [
@@ -49,7 +51,7 @@
     "framer-motion": "^11.2.10",
     "jsonwebtoken": "^9.0.2",
     "lucide-react": "^0.468.0",
-    "next": "14.2.4",
+    "next": "^14.2.35",
     "nodemon": "^3.1.11",
     "pg": "^8.13.0",
     "react": "^18",

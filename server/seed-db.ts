@@ -2,6 +2,9 @@ import pool from "./db";
 import bcrypt from "bcryptjs";
 
 async function seed() {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Refusing to seed: this would erase production data");
+  }
   const client = await pool.connect();
 
   try {
@@ -12,7 +15,8 @@ async function seed() {
     // ─── Clear existing data (order matters for FK constraints) ───────────────
     await client.query(`
       TRUNCATE TABLE
-        audit_logs, report_files, expenses, budgets,
+        audit_logs, notifications, password_reset_tokens, daily_reports,
+        incident_timeline, tour_participants, report_files, expenses, budgets,
         attendance, incidents, safety_protocols,
         itineraries, checkpoints, routes,
         announcements, places, cities, states,
@@ -103,219 +107,398 @@ async function seed() {
     console.log(`✓ Created ${placesResult.rows.length} places`);
 
     // ─── Tours ────────────────────────────────────────────────────────────────
-    const toursResult = await client.query(
-      `INSERT INTO tours (name, description, start_date, end_date, destination, price, status, created_by, assigned_leader_id, participant_count) VALUES
-        ('Golden Triangle Tour',     'Explore Delhi, Agra and Jaipur — India''s most iconic triangle', '2026-03-01', '2026-03-10', 'Jaipur',     1200.00, 'planned',   $1, $2, 12),
-        ('Gujarat Heritage Tour',    'Discover the rich culture and heritage of Gujarat',               '2026-03-15', '2026-03-22', 'Ahmedabad',   950.00, 'planned',   $1, $3, 8),
-        ('Kerala Backwaters',        'Serene houseboat journey through Kerala''s backwaters',           '2026-04-01', '2026-04-08', 'Kochi',      1100.00, 'planned',   $1, $2, 15),
-        ('Rajasthan Royal Tour',     'Experience the royal heritage of Rajasthan palaces and forts',   '2026-04-10', '2026-04-18', 'Udaipur',    1350.00, 'planned',   $1, $3, 10),
-        ('Himachal Adventure',       'Trekking and adventure sports in the Himalayas',                 '2026-05-01', '2026-05-10', 'Manali',     1500.00, 'planned',   $1, $4, 6),
-        ('Mumbai City Tour',         'Fast-paced city tour covering Mumbai''s iconic landmarks',       '2026-02-20', '2026-02-25', 'Mumbai',      800.00, 'ongoing',   $1, $2, 20),
-        ('Munnar Tea Tour',          'Walk through lush tea gardens and misty hills of Munnar',        '2026-01-10', '2026-01-15', 'Munnar',      700.00, 'completed', $1, $3, 14),
-        ('Shimla Winter Escape',     'Scenic hill station tour with snow activities in Shimla',        '2026-01-20', '2026-01-28', 'Shimla',      900.00, 'completed', $1, $4, 9),
-        ('Udaipur Lake Festival',    'Special tour coinciding with the Lake Festival of Udaipur',      '2026-06-01', '2026-06-07', 'Udaipur',    1050.00, 'planned',   $1, $2, 0),
-        ('South India Circuit',      'Comprehensive tour covering Chennai, Mysore and Ooty',           '2026-06-15', '2026-06-25', 'Chennai',    1600.00, 'cancelled', $1, $3, 0)
-      RETURNING id, name`,
-      [admin1.id, guide1.id, guide2.id, guide3.id]
-    );
-    const tours = toursResult.rows;
-    console.log(`✓ Created ${tours.length} tours`);
-
-    // ─── Announcements ────────────────────────────────────────────────────────
-    await client.query(
-      `INSERT INTO announcements (title, content, tour_id) VALUES
-        ('Welcome to Golden Triangle Tour',  'Welcome aboard! Please carry valid ID proof and comfortable walking shoes.',     $1),
-        ('Itinerary Update',                 'Day 3 visit to Agra Fort has been rescheduled to morning 8 AM.',                 $1),
-        ('Gujarat Tour Briefing',            'Pre-tour briefing scheduled for Feb 28th at 6 PM at Hotel Lobby.',               $2),
-        ('Kerala Houseboat Rules',           'No alcohol on the houseboat. Life jackets must be worn on deck at all times.',   $3),
-        ('Rajasthan Tour Update',            'Camel safari added to day 4 itinerary at no extra cost!',                       $4),
-        ('Himachal Adventure Safety Brief',  'Mandatory safety briefing on Day 1. Medical certificates required.',             $5),
-        ('Mumbai Tour — Meeting Point',      'Meet at CST station entrance at 9 AM sharp tomorrow.',                          $6),
-        ('Mumbai Tour Day 2 Update',         'Marine Drive walk postponed to evening due to weather.',                        $6),
-        ('Munnar Tour Completed',            'Thank you for joining! Photos from the tour have been shared.',                  $7),
-        ('Shimla Tour Feedback',             'Please fill the feedback form sent to your email. Your feedback matters!',       $8)`,
+    // Dates are relative to today, so there is always one tour running and several upcoming.
+    const tourData: [
+      string,
+      string,
+      number,
+      number,
+      string,
+      string,
+      number | null,
+      number,
+      number,
+    ][] = [
+      // name, description, start, end, destination, status, guide, budget, headcount
       [
-        tours[0].id,
-        tours[1].id,
-        tours[2].id,
-        tours[3].id,
-        tours[4].id,
-        tours[5].id,
-        tours[6].id,
-        tours[7].id,
-      ]
-    );
-    console.log("✓ Created 10 announcements");
-
-    // ─── Budgets ──────────────────────────────────────────────────────────────
-    await client.query(
-      `INSERT INTO budgets (tour_id, total_amount, spent_amount, per_participant_fee, currency, description) VALUES
-        ($1,  14400.00,  5200.00, 1200.00, 'USD', 'Golden Triangle Tour budget'),
-        ($2,   7600.00,  1800.00,  950.00, 'USD', 'Gujarat Heritage Tour budget'),
-        ($3,  16500.00,  4100.00, 1100.00, 'USD', 'Kerala Backwaters budget'),
-        ($4,  13500.00,  2900.00, 1350.00, 'USD', 'Rajasthan Royal Tour budget'),
-        ($5,   9000.00,  1200.00, 1500.00, 'USD', 'Himachal Adventure budget'),
-        ($6,  16000.00, 12300.00,  800.00, 'USD', 'Mumbai City Tour budget'),
-        ($7,   9800.00,  9800.00,  700.00, 'USD', 'Munnar Tea Tour budget — completed'),
-        ($8,   8100.00,  8100.00,  900.00, 'USD', 'Shimla Winter Escape budget — completed'),
-        ($9,      0.00,     0.00, 1050.00, 'USD', 'Udaipur Lake Festival budget — pending'),
-        ($10,     0.00,     0.00, 1600.00, 'USD', 'South India Circuit — cancelled')`,
-      tours.map((t) => t.id)
-    );
-    console.log("✓ Created 10 budgets");
-
-    // ─── Expenses ─────────────────────────────────────────────────────────────
-    const expenseData = [
-      [tours[0].id, 1800.0, "TRANSPORT", "Bus rental for Delhi-Agra-Jaipur"],
-      [tours[0].id, 2400.0, "ACCOMMODATION", "Hotel booking - 3 nights"],
-      [tours[0].id, 800.0, "FOOD", "Group meals - Day 1 to 3"],
-      [tours[0].id, 200.0, "MISC", "Entry tickets to monuments"],
-      [tours[1].id, 900.0, "TRANSPORT", "AC coach from Ahmedabad to Surat"],
-      [tours[1].id, 600.0, "ACCOMMODATION", "Heritage hotel - 2 nights"],
-      [tours[1].id, 300.0, "FOOD", "Traditional Gujarati thali meals"],
-      [tours[2].id, 1500.0, "ACCOMMODATION", "Houseboat stay - 4 nights"],
-      [tours[2].id, 1800.0, "TRANSPORT", "Flight Bangalore to Kochi"],
-      [tours[2].id, 800.0, "FOOD", "Seafood and local cuisine"],
-      [tours[3].id, 1200.0, "ACCOMMODATION", "Lake-view hotel - 4 nights"],
-      [tours[3].id, 900.0, "TRANSPORT", "Private cab for fort visits"],
-      [tours[3].id, 800.0, "FOOD", "Rajasthani cuisine dinners"],
-      [tours[4].id, 700.0, "TRANSPORT", "Cab from Chandigarh to Manali"],
-      [tours[4].id, 500.0, "MISC", "Trek guide and equipment rental"],
-      [tours[5].id, 4000.0, "ACCOMMODATION", "Business hotel - 5 nights"],
-      [tours[5].id, 3500.0, "TRANSPORT", "Local transport and taxi"],
-      [tours[5].id, 2800.0, "FOOD", "Meals and restaurant bookings"],
-      [tours[5].id, 2000.0, "MISC", "Entry fees and guided tours"],
-      [tours[6].id, 9800.0, "MISC", "All-inclusive tea estate package"],
-    ];
-    for (const [tid, amount, category, desc] of expenseData) {
-      await client.query(
-        `INSERT INTO expenses (tour_id, amount, category, description) VALUES ($1, $2, $3, $4)`,
-        [tid, amount, category, desc]
-      );
-    }
-    console.log(`✓ Created ${expenseData.length} expenses`);
-
-    // ─── Attendance ───────────────────────────────────────────────────────────
-    const attendanceData = [
-      [tourist1.id, tours[5].id, "2026-02-20", "present"],
-      [tourist2.id, tours[5].id, "2026-02-20", "present"],
-      [tourist3.id, tours[5].id, "2026-02-20", "present"],
-      [tourist4.id, tours[5].id, "2026-02-20", "late"],
-      [tourist5.id, tours[5].id, "2026-02-20", "absent"],
-      [tourist1.id, tours[5].id, "2026-02-21", "present"],
-      [tourist2.id, tours[5].id, "2026-02-21", "present"],
-      [tourist3.id, tours[5].id, "2026-02-21", "present"],
-      [tourist4.id, tours[5].id, "2026-02-21", "present"],
-      [tourist5.id, tours[5].id, "2026-02-21", "late"],
-      [tourist1.id, tours[6].id, "2026-01-10", "present"],
-      [tourist2.id, tours[6].id, "2026-01-10", "present"],
-      [tourist3.id, tours[6].id, "2026-01-10", "present"],
-      [tourist4.id, tours[6].id, "2026-01-10", "absent"],
-      [tourist1.id, tours[7].id, "2026-01-20", "present"],
-      [tourist2.id, tours[7].id, "2026-01-20", "present"],
-    ];
-    for (const [uid, tid, date, status] of attendanceData) {
-      await client.query(
-        `INSERT INTO attendance (user_id, tour_id, date, status) VALUES ($1, $2, $3, $4)`,
-        [uid, tid, date, status]
-      );
-    }
-    console.log(`✓ Created ${attendanceData.length} attendance records`);
-
-    // ─── Incidents ────────────────────────────────────────────────────────────
-    const incidentData = [
-      [
-        tours[0].id,
+        "Golden Triangle Tour",
+        "Delhi, Agra and Jaipur: India's classic triangle",
+        20,
+        29,
+        "Jaipur",
+        "planned",
         guide1.id,
-        "Participant felt unwell",
-        "Tourist reported dizziness during Hawa Mahal visit. First aid administered.",
-        "Hawa Mahal, Jaipur",
-        "MEDIUM",
-        "RESOLVED",
+        14400,
+        12,
       ],
       [
-        tours[1].id,
+        "Gujarat Heritage Tour",
+        "The culture and heritage of Gujarat",
+        35,
+        42,
+        "Ahmedabad",
+        "planned",
         guide2.id,
+        7600,
+        8,
+      ],
+      [
+        "Kerala Backwaters",
+        "A quiet houseboat journey through the backwaters",
+        50,
+        57,
+        "Kochi",
+        "planned",
+        guide1.id,
+        16500,
+        15,
+      ],
+      [
+        "Rajasthan Royal Tour",
+        "Palaces and forts of royal Rajasthan",
+        60,
+        68,
+        "Udaipur",
+        "planned",
+        guide2.id,
+        13500,
+        10,
+      ],
+      [
+        "Himachal Adventure",
+        "Trekking and adventure sports in the Himalayas",
+        90,
+        99,
+        "Manali",
+        "draft",
+        guide3.id,
+        9000,
+        6,
+      ],
+      [
+        "Mumbai City Tour",
+        "A fast-paced tour of Mumbai's landmarks",
+        -2,
+        3,
+        "Mumbai",
+        "ongoing",
+        guide1.id,
+        16000,
+        20,
+      ],
+      [
+        "Munnar Tea Tour",
+        "Tea gardens and misty hills",
+        -60,
+        -55,
+        "Munnar",
+        "completed",
+        guide2.id,
+        9800,
+        14,
+      ],
+      [
+        "Shimla Winter Escape",
+        "Hill station tour with snow activities",
+        -40,
+        -32,
+        "Shimla",
+        "completed",
+        guide3.id,
+        8100,
+        9,
+      ],
+      [
+        "Udaipur Lake Festival",
+        "Timed to coincide with the Lake Festival",
+        120,
+        126,
+        "Udaipur",
+        "draft",
+        null,
+        6300,
+        6,
+      ],
+      [
+        "South India Circuit",
+        "Chennai, Mysore and Ooty",
+        15,
+        25,
+        "Chennai",
+        "cancelled",
+        guide2.id,
+        16000,
+        10,
+      ],
+    ];
+    const tours: { id: number }[] = [];
+    for (const [
+      name,
+      description,
+      start,
+      end,
+      destination,
+      status,
+      guide,
+      budget,
+      people,
+    ] of tourData) {
+      const fee = status === "draft" ? null : (budget / people).toFixed(2);
+      const { rows } = await client.query(
+        `INSERT INTO tours (name, description, start_date, end_date, destination, status, assigned_leader_id,
+           planned_participants, max_participants, price, created_by, published_at)
+         VALUES ($1, $2, CURRENT_DATE + $3::int, CURRENT_DATE + $4::int, $5, $6::varchar, $7, $8, $9, $10, $11,
+           CASE WHEN $6::varchar = 'draft' THEN NULL ELSE CURRENT_TIMESTAMP END)
+         RETURNING id`,
+        [
+          name,
+          description,
+          start,
+          end,
+          destination,
+          status,
+          guide,
+          people,
+          people + 2,
+          fee,
+          admin1.id,
+        ]
+      );
+      tours.push(rows[0]);
+      await client.query(
+        "INSERT INTO budgets (tour_id, total_amount, per_participant_fee, currency) VALUES ($1, $2, $3, 'USD')",
+        [rows[0].id, budget, fee ?? 0]
+      );
+    }
+    const [golden, gujarat2, keralaTour, , himachalTour, mumbaiTour, munnarTour, shimlaTour] =
+      tours;
+    console.log(`✓ Created ${tours.length} tours with budgets`);
+
+    // ─── Participants ─────────────────────────────────────────────────────────
+    const everyone = [tourist1, tourist2, tourist3, tourist4, tourist5];
+    const enrolments: [{ id: number }, { id: number }[]][] = [
+      [golden, [tourist1, tourist2]],
+      [gujarat2, [tourist3]],
+      [mumbaiTour, everyone],
+      [munnarTour, [tourist1, tourist2, tourist3, tourist4]],
+      [shimlaTour, [tourist1, tourist2]],
+    ];
+    for (const [tour, people] of enrolments) {
+      for (const person of people) {
+        await client.query("INSERT INTO tour_participants (tour_id, user_id) VALUES ($1, $2)", [
+          tour.id,
+          person.id,
+        ]);
+      }
+    }
+    console.log("✓ Enrolled participants");
+
+    // ─── Checkpoints & itinerary ──────────────────────────────────────────────
+    const checkpoints: [{ id: number }, [string, number, number][]][] = [
+      [
+        golden,
+        [
+          ["Hawa Mahal", 26.9239, 75.8267],
+          ["Amber Fort", 26.9855, 75.8513],
+        ],
+      ],
+      [
+        mumbaiTour,
+        [
+          ["Gateway of India", 18.922, 72.8347],
+          ["Marine Drive", 18.9438, 72.8231],
+        ],
+      ],
+    ];
+    for (const [tour, stops] of checkpoints) {
+      const route = await client.query(
+        "INSERT INTO routes (tour_id, name) VALUES ($1, 'Main route') RETURNING id",
+        [tour.id]
+      );
+      for (const [index, [name, latitude, longitude]] of stops.entries()) {
+        await client.query(
+          `INSERT INTO checkpoints (route_id, name, latitude, longitude, sequence_order)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [route.rows[0].id, name, latitude, longitude, index + 1]
+        );
+      }
+    }
+    const itinerary: [{ id: number }, number, string, string, string, string][] = [
+      [
+        golden,
+        20,
+        "Arrival and welcome dinner",
+        "Meet the group at the hotel lobby",
+        "18:00",
+        "21:00",
+      ],
+      [golden, 21, "Hawa Mahal", "Morning visit to the Palace of Winds", "09:00", "12:00"],
+      [golden, 22, "Amber Fort", "Fort walk with a local historian", "08:30", "13:00"],
+      [mumbaiTour, -2, "Gateway of India", "Meet at the main arch", "09:00", "11:30"],
+      [mumbaiTour, 0, "Marine Drive walk", "Evening walk along the promenade", "17:00", "19:00"],
+      [mumbaiTour, 1, "Street food evening", "Tasting tour with the guide", "18:00", "21:00"],
+    ];
+    for (const [tour, day, title, description, start, end] of itinerary) {
+      await client.query(
+        `INSERT INTO itineraries (tour_id, date, title, description, start_time, end_time)
+         VALUES ($1, CURRENT_DATE + $2::int, $3, $4, $5, $6)`,
+        [tour.id, day, title, description, start, end]
+      );
+    }
+    console.log("✓ Created checkpoints and itineraries");
+
+    // ─── Announcements ────────────────────────────────────────────────────────
+    const announcements: [{ id: number }, number, string, string][] = [
+      [
+        golden,
+        guide1.id,
+        "Welcome aboard",
+        "Please carry a valid ID and comfortable walking shoes.",
+      ],
+      [
+        gujarat2,
+        guide2.id,
+        "Pre-tour briefing",
+        "The briefing is at 6 PM in the hotel lobby the day before we leave.",
+      ],
+      [keralaTour, guide1.id, "Houseboat rules", "Life jackets must be worn on deck at all times."],
+      [mumbaiTour, guide1.id, "Meeting point", "Meet at the hotel entrance at 9 AM sharp."],
+      [
+        mumbaiTour,
+        guide1.id,
+        "Marine Drive moved to evening",
+        "Today's walk starts at 5 PM because of the heat.",
+      ],
+      [munnarTour, guide2.id, "Thank you", "Thank you for joining us in Munnar!"],
+    ];
+    for (const [tour, author, title, content] of announcements) {
+      await client.query(
+        "INSERT INTO announcements (tour_id, created_by, title, content) VALUES ($1, $2, $3, $4)",
+        [tour.id, author, title, content]
+      );
+    }
+    console.log(`✓ Created ${announcements.length} announcements`);
+
+    // ─── Expenses ─────────────────────────────────────────────────────────────
+    const expenses: [{ id: number }, number, number, string, string][] = [
+      [golden, guide1.id, 1800, "TRANSPORT", "Bus rental deposit"],
+      [golden, guide1.id, 2400, "ACCOMMODATION", "Hotel booking, 3 nights"],
+      [gujarat2, guide2.id, 900, "TRANSPORT", "AC coach deposit"],
+      [mumbaiTour, guide1.id, 4000, "ACCOMMODATION", "Hotel, 5 nights"],
+      [mumbaiTour, guide1.id, 3500, "TRANSPORT", "Local transport"],
+      [mumbaiTour, guide1.id, 2800, "FOOD", "Group meals"],
+      [mumbaiTour, guide1.id, 2000, "MISC", "Entry fees"],
+      [munnarTour, guide2.id, 9800, "MISC", "All-inclusive tea estate package"],
+      [shimlaTour, guide3.id, 8100, "ACCOMMODATION", "Hill resort package"],
+    ];
+    for (const [tour, author, amount, category, description] of expenses) {
+      await client.query(
+        `INSERT INTO expenses (tour_id, created_by, amount, category, description)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [tour.id, author, amount, category, description]
+      );
+    }
+    await client.query(
+      `UPDATE budgets b SET spent_amount =
+         (SELECT COALESCE(SUM(amount), 0) FROM expenses e WHERE e.tour_id = b.tour_id)`
+    );
+    console.log(`✓ Created ${expenses.length} expenses`);
+
+    // ─── Attendance ───────────────────────────────────────────────────────────
+    const attendance: [{ id: number }, number, number, string[]][] = [
+      // tour, day, verifying guide, one status per enrolled tourist
+      [mumbaiTour, -2, guide1.id, ["present", "present", "present", "late", "absent"]],
+      [mumbaiTour, -1, guide1.id, ["present", "present", "present", "present", "late"]],
+      [munnarTour, -60, guide2.id, ["present", "present", "present", "absent"]],
+      [shimlaTour, -40, guide3.id, ["present", "present"]],
+    ];
+    for (const [tour, day, guide, statuses] of attendance) {
+      for (const [index, status] of statuses.entries()) {
+        await client.query(
+          `INSERT INTO attendance (user_id, tour_id, date, status, verified_by, verification_time, created_at)
+           VALUES ($1, $2, CURRENT_DATE + $3::int, $4, $5,
+             CURRENT_TIMESTAMP + make_interval(days => $3::int),
+             CURRENT_TIMESTAMP + make_interval(days => $3::int))`,
+          [everyone[index].id, tour.id, day, status, guide]
+        );
+      }
+    }
+    console.log("✓ Created attendance records");
+
+    // ─── Incidents, safety & reports ──────────────────────────────────────────
+    const incidents: [{ id: number }, number, number, string, string, string, string, string][] = [
+      [
+        munnarTour,
+        guide2.id,
+        -58,
         "Bus breakdown",
-        "Bus broke down on highway. Replacement arranged within 2 hours.",
-        "NH48, Gujarat",
+        "A replacement bus arrived within two hours.",
+        "Munnar road",
         "HIGH",
         "RESOLVED",
       ],
       [
-        tours[5].id,
-        guide3.id,
-        "Minor injury on houseboat",
-        "Tourist slipped on wet deck. Minor bruise, no serious injury.",
-        "Alleppey Backwaters, Kerala",
+        mumbaiTour,
+        guide1.id,
+        -1,
+        "Minor slip",
+        "A participant slipped on wet steps. Bruise only.",
+        "Gateway of India",
         "LOW",
         "OPEN",
       ],
     ];
-    for (const [tid, rid, title, desc, loc, sev, stat] of incidentData) {
+    for (const [tour, reporter, day, title, description, location, severity, status] of incidents) {
+      const { rows } = await client.query(
+        `INSERT INTO incidents (tour_id, reported_by, title, description, location, severity, status,
+           created_at, resolved_by, resolved_at, resolution_notes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::varchar, CURRENT_TIMESTAMP + make_interval(days => $8::int),
+           CASE WHEN $7::varchar = 'RESOLVED' THEN $2::int END,
+           CASE WHEN $7::varchar = 'RESOLVED' THEN CURRENT_TIMESTAMP + make_interval(days => $8::int) END,
+           CASE WHEN $7::varchar = 'RESOLVED' THEN 'Handled on site' END)
+         RETURNING id, status, created_at`,
+        [tour.id, reporter, title, description, location, severity, status, day]
+      );
       await client.query(
-        `INSERT INTO incidents (tour_id, reported_by, title, description, location, severity, status) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-        [tid, rid, title, desc, loc, sev, stat]
+        `INSERT INTO incident_timeline (incident_id, user_id, action, note, created_at)
+         SELECT $1::int, $2::int, 'REPORTED', NULL, $3::timestamp
+         UNION ALL SELECT $1::int, $2::int, 'RESOLVED', 'Handled on site', $3::timestamp WHERE $4::text = 'RESOLVED'`,
+        [rows[0].id, reporter, rows[0].created_at, status]
       );
     }
-    console.log(`✓ Created ${incidentData.length} incidents`);
-
-    // ─── Safety Protocols ─────────────────────────────────────────────────────
-    const safetyData = [
+    const protocols: [{ id: number }, string, string, string][] = [
       [
-        tours[0].id,
-        "Emergency Contact",
-        "All participants must share emergency contact number before boarding.",
+        golden,
+        "Emergency contact",
+        "Add an emergency contact to your profile before departure.",
         "high",
       ],
       [
-        tours[0].id,
-        "Medical Kit",
-        "First aid kit available with tour guide at all times.",
-        "medium",
-      ],
-      [
-        tours[2].id,
-        "Houseboat Safety",
-        "Life jackets mandatory when on deck. No swimming in backwaters.",
+        mumbaiTour,
+        "Stay with the group",
+        "Tell your guide before leaving the group at any point.",
         "high",
       ],
+      [mumbaiTour, "Medical kit", "The guide carries a first aid kit at all times.", "medium"],
       [
-        tours[4].id,
-        "Altitude Sickness",
-        "Watch for signs of altitude sickness above 10,000 ft. Report immediately.",
-        "high",
-      ],
-      [
-        tours[4].id,
-        "Weather Protocol",
-        "Outdoor activities cancelled if wind speed exceeds 50 km/h.",
-        "medium",
+        himachalTour,
+        "Altitude sickness",
+        "Report headaches or dizziness above 3,000 m immediately.",
+        "critical",
       ],
     ];
-    for (const [tid, title, desc, sev] of safetyData) {
+    for (const [tour, title, description, severity] of protocols) {
       await client.query(
-        `INSERT INTO safety_protocols (tour_id, title, description, severity) VALUES ($1,$2,$3,$4)`,
-        [tid, title, desc, sev]
+        "INSERT INTO safety_protocols (tour_id, title, description, severity) VALUES ($1, $2, $3, $4)",
+        [tour.id, title, description, severity]
       );
     }
-    console.log(`✓ Created ${safetyData.length} safety protocols`);
-
-    // ─── Audit Logs ───────────────────────────────────────────────────────────
-    const auditData = [
-      [admin1.id, "CREATE", "tour", tours[0].id, '{"name": "Golden Triangle Tour"}'],
-      [admin1.id, "CREATE", "tour", tours[1].id, '{"name": "Gujarat Heritage Tour"}'],
-      [admin1.id, "UPDATE", "tour", tours[0].id, '{"status": "planned"}'],
-      [admin1.id, "CREATE", "announcement", 1, '{"title": "Welcome to Golden Triangle Tour"}'],
-      [admin1.id, "CREATE", "budget", 1, '{"total_amount": 14400}'],
-    ];
-    for (const [uid, action, entity, eid, vals] of auditData) {
-      await client.query(
-        `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, new_values) VALUES ($1,$2,$3,$4,$5)`,
-        [uid, action, entity, eid, vals]
-      );
-    }
-    console.log(`✓ Created ${auditData.length} audit log entries`);
+    await client.query(
+      `INSERT INTO daily_reports (tour_id, author_id, report_date, summary, issues)
+       VALUES ($1, $2, CURRENT_DATE - 1, 'City walk completed. Everyone returned to the hotel by 8 PM.', 'One minor slip, treated on site.')`,
+      [mumbaiTour.id, guide1.id]
+    );
+    console.log("✓ Created incidents, safety protocols and a daily report");
 
     await client.query("COMMIT");
     console.log("\n✅ Database seeded successfully!");
@@ -333,4 +516,6 @@ async function seed() {
   }
 }
 
-seed();
+seed().catch(() => {
+  process.exitCode = 1;
+});

@@ -1,5 +1,5 @@
 const CACHE_NAME = "toursync-cache-v1";
-const urlsToCache = ["/", "/manifest.json", "/favicon.ico"];
+const urlsToCache = ["/", "/manifest.json", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(urlsToCache)));

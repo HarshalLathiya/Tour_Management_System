@@ -1,246 +1,118 @@
+import pool from "../db";
+import type { Db } from "../db";
+import type { TourRow, TourStatus } from "../types";
 import { BaseModel } from "./BaseModel";
-import type { TourRow } from "../types";
 
-/**
- * Tour Model - Handles all tour-related database operations
- */
-export class TourModel extends BaseModel {
+const TOUR_SELECT = `
+  SELECT t.id, t.name, t.description, t.start_date, t.end_date, t.starting_point, t.destination,
+    t.price, t.status, t.content, t.planned_participants, t.max_participants,
+    t.assigned_leader_id, t.published_at, t.archived_at, t.created_by, t.created_at,
+    u.name AS leader_name, u.email AS leader_email,
+    (SELECT COUNT(*)::int FROM tour_participants tp
+     WHERE tp.tour_id = t.id AND tp.status = 'active') AS participant_count
+  FROM tours t LEFT JOIN users u ON u.id = t.assigned_leader_id`;
+
+class TourModel extends BaseModel<TourRow> {
   constructor() {
     super("tours");
   }
 
-  /**
-   * Get all tours with optional filters
-   */
-  async getAllTours(filters?: { status?: string; assignedLeaderId?: number }): Promise<TourRow[]> {
-    let query = `
-      SELECT t.*, u.name as leader_name, u.email as leader_email
-      FROM tours t
-      LEFT JOIN users u ON t.assigned_leader_id = u.id
-      WHERE 1=1
-    `;
-    const params: unknown[] = [];
-    let paramIndex = 1;
-
-    if (filters?.status) {
-      query += ` AND t.status = $${paramIndex++}`;
-      params.push(filters.status);
-    }
-
-    if (filters?.assignedLeaderId) {
-      query += ` AND t.assigned_leader_id = $${paramIndex++}`;
-      params.push(filters.assignedLeaderId);
-    }
-
-    query += " ORDER BY t.created_at DESC";
-
-    const result = await this.query<TourRow>(query, params);
-    return result.rows;
+  async getTourById(id: number, db: Db = pool): Promise<TourRow | null> {
+    const { rows } = await db.query<TourRow>(`${TOUR_SELECT} WHERE t.id = $1`, [id]);
+    return rows[0] ?? null;
   }
 
-  /**
-   * Get tour by ID with leader details
-   */
-  async getTourById(id: number): Promise<TourRow | null> {
-    const query = `
-      SELECT t.*, u.name as leader_name, u.email as leader_email
-      FROM tours t
-      LEFT JOIN users u ON t.assigned_leader_id = u.id
-      WHERE t.id = $1
-    `;
-    const result = await this.query<TourRow>(query, [id]);
-    return result.rows[0] || null;
-  }
-
-  /**
-   * Create a new tour
-   */
-  async createTour(data: {
-    name: string;
-    description?: string;
-    start_date?: Date | string;
-    end_date?: Date | string;
-    destination?: string;
-    price?: number;
-    status?: string;
-    content?: string;
-  }): Promise<TourRow> {
-    const {
-      name,
-      description,
-      start_date,
-      end_date,
-      destination,
-      price,
-      status = "planned",
-      content,
-    } = data;
-
-    const result = await this.query<TourRow>(
-      `INSERT INTO tours (name, description, start_date, end_date, destination, price, status, content)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       RETURNING *`,
-      [name, description, start_date, end_date, destination, price, status, content]
+  /** `scope` is a trusted SQL condition from tourScope; its values are already in `params`. */
+  async list(
+    scope: string,
+    params: unknown[],
+    filters: { status?: string; archived?: boolean }
+  ): Promise<TourRow[]> {
+    params.push(filters.status ?? null);
+    const { rows } = await pool.query<TourRow>(
+      `${TOUR_SELECT}
+       WHERE ${scope} AND ($${params.length}::text IS NULL OR t.status = $${params.length})
+         AND t.archived_at IS ${filters.archived ? "NOT NULL" : "NULL"}
+       ORDER BY CASE t.status WHEN 'ongoing' THEN 0 WHEN 'planned' THEN 1 WHEN 'draft' THEN 2 ELSE 3 END,
+         t.start_date, t.id`,
+      params
     );
-
-    return result.rows[0];
+    return rows;
   }
 
-  /**
-   * Update tour by ID
-   */
-  async updateTour(
-    id: number,
-    data: {
-      name?: string;
-      description?: string;
-      start_date?: Date | string;
-      end_date?: Date | string;
-      destination?: string;
-      price?: number;
-      status?: string;
-      content?: string;
-    }
-  ): Promise<TourRow | null> {
-    const fields: string[] = [];
-    const values: unknown[] = [];
-    let paramIndex = 1;
-
-    Object.entries(data).forEach(([key, value]) => {
-      if (value !== undefined) {
-        fields.push(`${key} = $${paramIndex++}`);
-        values.push(value);
-      }
-    });
-
-    if (fields.length === 0) {
-      return null;
-    }
-
-    values.push(id);
-
-    const query = `
-      UPDATE tours
-      SET ${fields.join(", ")}
-      WHERE id = $${paramIndex}
-      RETURNING *
-    `;
-
-    const result = await this.query<TourRow>(query, values);
-    return result.rows[0] || null;
-  }
-
-  /**
-   * Delete tour by ID
-   */
-  async deleteTour(id: number): Promise<boolean> {
-    return this.deleteById(id);
-  }
-
-  /**
-   * Assign leader to tour
-   */
-  async assignLeader(tourId: number, leaderId: number): Promise<TourRow | null> {
-    const result = await this.query<TourRow>(
-      `UPDATE tours
-       SET assigned_leader_id = $1, leader_assigned_at = CURRENT_TIMESTAMP
-       WHERE id = $2
-       RETURNING *`,
-      [leaderId, tourId]
+  /** Published tours with free places that the tourist has not joined. */
+  async listJoinable(userId: number): Promise<TourRow[]> {
+    const { rows } = await pool.query<TourRow>(
+      `SELECT * FROM (${TOUR_SELECT}
+         WHERE t.status = 'planned' AND t.archived_at IS NULL AND t.start_date >= CURRENT_DATE
+           AND NOT EXISTS (SELECT 1 FROM tour_participants tp
+             WHERE tp.tour_id = t.id AND tp.user_id = $1 AND tp.status = 'active')) open_tours
+       WHERE max_participants IS NULL OR participant_count < max_participants
+       ORDER BY start_date`,
+      [userId]
     );
-
-    return result.rows[0] || null;
+    return rows;
   }
 
-  /**
-   * Unassign leader from tour
-   */
-  async unassignLeader(tourId: number): Promise<TourRow | null> {
-    const result = await this.query<TourRow>(
-      `UPDATE tours
-       SET assigned_leader_id = NULL, leader_assigned_at = NULL
-       WHERE id = $1
-       RETURNING *`,
-      [tourId]
+  /** Row lock that serialises joins and status changes on one tour. */
+  async lock(id: number, db: Db): Promise<void> {
+    await db.query("SELECT id FROM tours WHERE id = $1 FOR UPDATE", [id]);
+  }
+
+  async setStatus(id: number, status: TourStatus, db: Db): Promise<void> {
+    await db.query(
+      `UPDATE tours SET status = $1::varchar,
+         published_at = CASE WHEN $1::varchar = 'planned' THEN CURRENT_TIMESTAMP ELSE published_at END
+       WHERE id = $2`,
+      [status, id]
     );
-
-    return result.rows[0] || null;
   }
 
-  /**
-   * Get all tours assigned to a specific leader
-   */
-  async getToursByLeaderId(leaderId: number): Promise<TourRow[]> {
-    const query = `
-      SELECT t.*, u.name as leader_name, u.email as leader_email
-      FROM tours t
-      LEFT JOIN users u ON t.assigned_leader_id = u.id
-      WHERE t.assigned_leader_id = $1
-      ORDER BY t.start_date ASC
-    `;
-    const result = await this.query<TourRow>(query, [leaderId]);
-    return result.rows;
+  /** True once anything happened on the tour that must be kept. */
+  async hasHistory(id: number): Promise<boolean> {
+    const { rows } = await pool.query(
+      `SELECT EXISTS (SELECT 1 FROM attendance WHERE tour_id = $1)
+        OR EXISTS (SELECT 1 FROM incidents WHERE tour_id = $1)
+        OR EXISTS (SELECT 1 FROM expenses WHERE tour_id = $1)
+        OR EXISTS (SELECT 1 FROM daily_reports WHERE tour_id = $1) AS has_history`,
+      [id]
+    );
+    return rows[0].has_history;
   }
 
-  /**
-   * Get tours by status
-   */
-  async getToursByStatus(status: string): Promise<TourRow[]> {
-    return this.findAll<TourRow>({ status }, "start_date ASC");
-  }
-
-  /**
-   * Count tours by status
-   */
-  async countByStatus(status: string): Promise<number> {
-    return this.count({ status });
-  }
-
-  /**
-   * Get upcoming tours (future start date)
-   */
-  async getUpcomingTours(): Promise<TourRow[]> {
-    const query = `
-      SELECT t.*, u.name as leader_name, u.email as leader_email
-      FROM tours t
-      LEFT JOIN users u ON t.assigned_leader_id = u.id
-      WHERE t.start_date > CURRENT_DATE
-      ORDER BY t.start_date ASC
-    `;
-    const result = await this.query<TourRow>(query);
-    return result.rows;
-  }
-
-  /**
-   * Get ongoing tours (current date between start and end)
-   */
-  async getOngoingTours(): Promise<TourRow[]> {
-    const query = `
-      SELECT t.*, u.name as leader_name, u.email as leader_email
-      FROM tours t
-      LEFT JOIN users u ON t.assigned_leader_id = u.id
-      WHERE CURRENT_DATE BETWEEN t.start_date AND t.end_date
-      ORDER BY t.start_date ASC
-    `;
-    const result = await this.query<TourRow>(query);
-    return result.rows;
-  }
-
-  /**
-   * Get completed tours (past end date)
-   */
-  async getCompletedTours(): Promise<TourRow[]> {
-    const query = `
-      SELECT t.*, u.name as leader_name, u.email as leader_email
-      FROM tours t
-      LEFT JOIN users u ON t.assigned_leader_id = u.id
-      WHERE t.end_date < CURRENT_DATE
-      ORDER BY t.end_date DESC
-    `;
-    const result = await this.query<TourRow>(query);
-    return result.rows;
+  async getSummary(id: number) {
+    const [attendance, expenses, incidents, reports] = await Promise.all([
+      pool.query(
+        `SELECT u.id, u.name,
+           COUNT(*) FILTER (WHERE a.status = 'present')::int AS present,
+           COUNT(*) FILTER (WHERE a.status = 'late')::int AS late,
+           COUNT(*) FILTER (WHERE a.status = 'absent')::int AS absent
+         FROM tour_participants tp JOIN users u ON u.id = tp.user_id
+         LEFT JOIN attendance a ON a.user_id = u.id AND a.tour_id = tp.tour_id
+         WHERE tp.tour_id = $1 AND tp.status = 'active' GROUP BY u.id, u.name ORDER BY u.name`,
+        [id]
+      ),
+      pool.query(
+        `SELECT category, SUM(amount) AS total FROM expenses
+         WHERE tour_id = $1 GROUP BY category ORDER BY category`,
+        [id]
+      ),
+      pool.query(
+        `SELECT COUNT(*)::int AS total,
+           COUNT(*) FILTER (WHERE status = 'RESOLVED')::int AS resolved,
+           COUNT(*) FILTER (WHERE incident_type = 'SOS')::int AS sos
+         FROM incidents WHERE tour_id = $1`,
+        [id]
+      ),
+      pool.query("SELECT COUNT(*)::int AS total FROM daily_reports WHERE tour_id = $1", [id]),
+    ]);
+    return {
+      attendance: attendance.rows,
+      expenses: expenses.rows,
+      incidents: incidents.rows[0],
+      report_count: reports.rows[0].total,
+    };
   }
 }
 
-// Export singleton instance
 export const Tour = new TourModel();

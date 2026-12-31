@@ -7,6 +7,8 @@ const config: Config = {
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
   ],
+  // Built at runtime from the tour's status, so the scanner cannot find them
+  safelist: [{ pattern: /^status-(draft|planned|ongoing|completed|cancelled)$/ }],
   theme: {
     extend: {
       colors: {

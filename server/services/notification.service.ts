@@ -1,234 +1,89 @@
 import type { Response } from "express";
+import pool from "../db";
+import type { Severity } from "../types";
 
-interface NotificationClient {
-  userId: number;
-  response: Response;
-  role: string;
-}
-
-interface Notification {
-  id: string;
-  type: "SOS" | "HEALTH" | "INCIDENT" | "ATTENDANCE" | "ANNOUNCEMENT";
+export interface NotificationInput {
+  type: "SOS" | "HEALTH" | "INCIDENT" | "ANNOUNCEMENT" | "TOUR";
   title: string;
   message: string;
-  data?: unknown;
-  timestamp: string;
-  severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  severity?: Severity;
+  tourId?: number;
 }
 
+/**
+ * Notifications are stored first and then pushed to open connections, so people who are offline
+ * still see them later. Connections live in this process: running several API instances would
+ * need a shared channel such as Postgres LISTEN/NOTIFY.
+ */
 class NotificationService {
-  private clients: Map<number, NotificationClient> = new Map();
+  private connections = new Map<number, Set<Response>>();
 
-  /**
-   * Add a new SSE client connection
-   */
-  addClient(userId: number, role: string, response: Response): void {
-    // Set SSE headers
-    response.writeHead(200, {
-      "Content-Type": "text/event-stream",
-      "Cache-Control": "no-cache",
-      Connection: "keep-alive",
-      "Access-Control-Allow-Origin": "*",
+  /** One user may have several tabs or devices open. */
+  connect(userId: number, res: Response): void {
+    const open = this.connections.get(userId) ?? new Set<Response>();
+    open.add(res);
+    this.connections.set(userId, open);
+    res.on("close", () => {
+      open.delete(res);
+      if (open.size === 0 && this.connections.get(userId) === open) this.connections.delete(userId);
     });
-
-    // Store client
-    this.clients.set(userId, { userId, response, role });
-
-    // Send initial connection message
-    this.sendToClient(userId, {
-      id: `connect-${Date.now()}`,
-      type: "ANNOUNCEMENT",
-      title: "Connected",
-      message: "Real-time notifications enabled",
-      timestamp: new Date().toISOString(),
-      severity: "LOW",
-    });
-
-    // Handle client disconnect
-    response.on("close", () => {
-      this.removeClient(userId);
-    });
-
-    console.log(
-      `[SSE] Client connected: User ${userId} (${role}), Total clients: ${this.clients.size}`
-    );
   }
 
-  /**
-   * Remove a client connection
-   */
-  removeClient(userId: number): void {
-    this.clients.delete(userId);
-    console.log(`[SSE] Client disconnected: User ${userId}, Total clients: ${this.clients.size}`);
-  }
-
-  /**
-   * Send notification to a specific user
-   */
-  sendToClient(userId: number, notification: Notification): void {
-    const client = this.clients.get(userId);
-    if (client) {
-      try {
-        client.response.write(`data: ${JSON.stringify(notification)}\n\n`);
-      } catch (error) {
-        console.error(`[SSE] Error sending to user ${userId}:`, error);
-        this.removeClient(userId);
+  /** Delivery problems are logged, never thrown: they must not undo the action being announced. */
+  async notify(userIds: number[], input: NotificationInput): Promise<void> {
+    const recipients = [...new Set(userIds)];
+    if (recipients.length === 0) return;
+    try {
+      const { rows } = await pool.query(
+        `INSERT INTO notifications (user_id, type, title, message, severity, tour_id)
+         SELECT unnest($1::int[]), $2, $3, $4, $5, $6 RETURNING *`,
+        [
+          recipients,
+          input.type,
+          input.title.slice(0, 255),
+          input.message,
+          input.severity ?? "LOW",
+          input.tourId ?? null,
+        ]
+      );
+      for (const row of rows) {
+        this.connections
+          .get(row.user_id)
+          ?.forEach((res) => res.write(`data: ${JSON.stringify(row)}\n\n`));
       }
+    } catch (error) {
+      console.error("Failed to deliver notification:", error);
     }
   }
 
-  /**
-   * Send notification to all admins and guides
-   */
-  notifyLeadersAndAdmins(notification: Notification): void {
-    let count = 0;
-    this.clients.forEach((client) => {
-      if (client.role === "admin" || client.role === "guide") {
-        this.sendToClient(client.userId, notification);
-        count++;
-      }
-    });
-    console.log(`[SSE] Notified ${count} leaders/admins`);
+  async adminIds(): Promise<number[]> {
+    const { rows } = await pool.query("SELECT id FROM users WHERE role = 'admin'");
+    return rows.map((row) => row.id);
   }
 
-  /**
-   * Send notification to all connected clients
-   */
-  broadcast(notification: Notification): void {
-    this.clients.forEach((client) => {
-      this.sendToClient(client.userId, notification);
-    });
-    console.log(`[SSE] Broadcasted to ${this.clients.size} clients`);
+  async allStaffIds(): Promise<number[]> {
+    const { rows } = await pool.query("SELECT id FROM users WHERE role IN ('admin', 'guide')");
+    return rows.map((row) => row.id);
   }
 
-  /**
-   * Send notification to users in a specific tour
-   */
-  notifyTourParticipants(tourId: number, notification: Notification, excludeUserId?: number): void {
-    // TODO: Query database to get tour participants
-    // For now, broadcast to all (except excluded user)
-    let count = 0;
-    this.clients.forEach((client) => {
-      if (!excludeUserId || client.userId !== excludeUserId) {
-        this.sendToClient(client.userId, notification);
-        count++;
-      }
-    });
-    console.log(`[SSE] Notified ${count} tour participants`);
+  async guideIds(tourId: number): Promise<number[]> {
+    const { rows } = await pool.query(
+      "SELECT assigned_leader_id AS id FROM tours WHERE id = $1 AND assigned_leader_id IS NOT NULL",
+      [tourId]
+    );
+    return rows.map((row) => row.id);
   }
 
-  /**
-   * Notify about SOS alert
-   */
-  notifySOSAlert(data: {
-    incidentId: number;
-    tourId: number;
-    reportedBy: number;
-    reportedByName: string;
-    location?: string;
-    description?: string;
-  }): void {
-    const notification: Notification = {
-      id: `sos-${data.incidentId}`,
-      type: "SOS",
-      title: "🚨 SOS EMERGENCY ALERT",
-      message: `${data.reportedByName} has triggered an SOS alert${data.location ? ` at ${data.location}` : ""}`,
-      data: {
-        incidentId: data.incidentId,
-        tourId: data.tourId,
-        reportedBy: data.reportedBy,
-        location: data.location,
-        description: data.description,
-      },
-      timestamp: new Date().toISOString(),
-      severity: "CRITICAL",
-    };
-
-    // Notify all leaders and admins
-    this.notifyLeadersAndAdmins(notification);
+  async staffIds(tourId: number): Promise<number[]> {
+    return [...(await this.guideIds(tourId)), ...(await this.adminIds())];
   }
 
-  /**
-   * Notify about health issue
-   */
-  notifyHealthIssue(data: {
-    incidentId: number;
-    tourId: number;
-    reportedBy: number;
-    reportedByName: string;
-    healthCategory: string;
-    description: string;
-    severity: string;
-  }): void {
-    const notification: Notification = {
-      id: `health-${data.incidentId}`,
-      type: "HEALTH",
-      title: `Health Issue: ${data.healthCategory}`,
-      message: `${data.reportedByName} reported a health issue: ${data.description}`,
-      data: {
-        incidentId: data.incidentId,
-        tourId: data.tourId,
-        reportedBy: data.reportedBy,
-        healthCategory: data.healthCategory,
-      },
-      timestamp: new Date().toISOString(),
-      severity: (data.severity as "LOW" | "MEDIUM" | "HIGH" | "CRITICAL") || "HIGH",
-    };
-
-    this.notifyLeadersAndAdmins(notification);
-  }
-
-  /**
-   * Notify about incident response
-   */
-  notifyIncidentResponse(data: {
-    incidentId: number;
-    respondedBy: number;
-    respondedByName: string;
-    reportedBy: number;
-  }): void {
-    const notification: Notification = {
-      id: `incident-response-${data.incidentId}`,
-      type: "INCIDENT",
-      title: "Incident Response",
-      message: `${data.respondedByName} is responding to your incident`,
-      data: {
-        incidentId: data.incidentId,
-        respondedBy: data.respondedBy,
-      },
-      timestamp: new Date().toISOString(),
-      severity: "MEDIUM",
-    };
-
-    // Notify the person who reported
-    this.sendToClient(data.reportedBy, notification);
-  }
-
-  /**
-   * Notify about incident resolution
-   */
-  notifyIncidentResolution(data: {
-    incidentId: number;
-    resolvedBy: number;
-    resolvedByName: string;
-    reportedBy: number;
-    resolutionNotes?: string;
-  }): void {
-    const notification: Notification = {
-      id: `incident-resolved-${data.incidentId}`,
-      type: "INCIDENT",
-      title: "Incident Resolved",
-      message: `Your incident has been resolved by ${data.resolvedByName}${data.resolutionNotes ? `: ${data.resolutionNotes}` : ""}`,
-      data: {
-        incidentId: data.incidentId,
-        resolvedBy: data.resolvedBy,
-        resolutionNotes: data.resolutionNotes,
-      },
-      timestamp: new Date().toISOString(),
-      severity: "LOW",
-    };
-
-    this.sendToClient(data.reportedBy, notification);
+  async participantIds(tourId: number): Promise<number[]> {
+    const { rows } = await pool.query(
+      "SELECT user_id AS id FROM tour_participants WHERE tour_id = $1 AND status = 'active'",
+      [tourId]
+    );
+    return rows.map((row) => row.id);
   }
 }
 

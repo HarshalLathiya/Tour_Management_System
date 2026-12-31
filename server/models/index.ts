@@ -1,21 +1,18 @@
-export { BaseModel } from "./BaseModel";
-export { User, UserModel } from "./User.model";
-export { Tour, TourModel } from "./Tour.model";
-export { Attendance, AttendanceModel } from "./Attendance.model";
-export { Budget, BudgetModel, Expense, ExpenseModel } from "./Budget.model";
-export { Incident, IncidentModel } from "./Incident.model";
-export { State, City, Place, StateModel, CityModel, PlaceModel } from "./Location.model";
-export {
-  Itinerary,
-  Route,
-  Checkpoint,
-  ItineraryModel,
-  RouteModel,
-  CheckpointModel,
-} from "./Itinerary.model";
-export {
-  Announcement,
-  SafetyProtocol,
-  AnnouncementModel,
-  SafetyProtocolModel,
-} from "./Announcement.model";
+import { BaseModel } from "./BaseModel";
+import type { IncidentRow } from "../types";
+
+interface TourOwned {
+  id: number;
+  tour_id: number;
+  title: string;
+}
+
+export { BaseModel };
+export { User } from "./User.model";
+export { Tour } from "./Tour.model";
+export { Participant } from "./Participant.model";
+export { Budget, Expense } from "./Budget.model";
+export const Announcement = new BaseModel<TourOwned>("announcements");
+export const Itinerary = new BaseModel<TourOwned>("itineraries");
+export const SafetyProtocol = new BaseModel<TourOwned>("safety_protocols");
+export const Incident = new BaseModel<IncidentRow>("incidents");

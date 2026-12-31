@@ -1,5 +1,3 @@
-import pool from "../db";
-
 const up = `
   -- Add incident type and health category to incidents table
   ALTER TABLE incidents
@@ -46,43 +44,5 @@ const down = `
   ALTER TABLE incidents DROP COLUMN IF EXISTS health_category;
   ALTER TABLE incidents DROP COLUMN IF EXISTS incident_type;
 `;
-
-async function runMigration() {
-  console.log("Running migration: 002_add_sos_emergency_fields");
-
-  try {
-    await pool.query(up);
-    console.log("✓ Migration completed successfully");
-    await pool.end();
-    process.exit(0);
-  } catch (error) {
-    console.error("✗ Migration failed:", error);
-    await pool.end();
-    process.exit(1);
-  }
-}
-
-async function rollbackMigration() {
-  console.log("Rolling back migration: 002_add_sos_emergency_fields");
-
-  try {
-    await pool.query(down);
-    console.log("✓ Rollback completed successfully");
-    await pool.end();
-    process.exit(0);
-  } catch (error) {
-    console.error("✗ Rollback failed:", error);
-    await pool.end();
-    process.exit(1);
-  }
-}
-
-const action = process.argv[2];
-
-if (action === "down") {
-  rollbackMigration();
-} else {
-  runMigration();
-}
 
 export { up, down };

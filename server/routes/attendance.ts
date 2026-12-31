@@ -1,61 +1,28 @@
 import express from "express";
-import { authenticateToken } from "../middleware/auth";
-import { validate, attendanceSchemas } from "../middleware/validation";
-import { asyncHandler } from "../middleware/errorHandler";
 import { attendanceController } from "../controllers/attendance.controller";
+import { authenticateToken, authorizeRoles } from "../middleware/auth";
+import { asyncHandler } from "../middleware/errorHandler";
+import { attendanceSchemas, validate } from "../middleware/validation";
 
 const router = express.Router();
+router.use(authenticateToken);
 
-// GET /api/attendance - Get all attendance records
-router.get(
-  "/",
-  authenticateToken,
-  asyncHandler((req, res) => attendanceController.getAll(req, res))
-);
+const staff = authorizeRoles("admin", "guide");
 
-// GET /api/attendance/:id - Get single attendance record
-router.get(
-  "/:id",
-  authenticateToken,
-  asyncHandler((req, res) => attendanceController.getById(req, res))
-);
-
-// POST /api/attendance/checkin - Self check-in with geofencing
+router.get("/", asyncHandler(attendanceController.list));
 router.post(
   "/checkin",
-  authenticateToken,
+  authorizeRoles("tourist"),
   validate(attendanceSchemas.checkin),
-  asyncHandler((req, res) => attendanceController.create(req, res))
+  asyncHandler(attendanceController.checkIn)
 );
-
-// POST /api/attendance - Create attendance (admin/guide)
-router.post(
-  "/",
-  authenticateToken,
-  validate(attendanceSchemas.create),
-  asyncHandler((req, res) => attendanceController.create(req, res))
-);
-
-// PUT /api/attendance/:id - Update attendance
+router.post("/", staff, validate(attendanceSchemas.mark), asyncHandler(attendanceController.mark));
+router.put("/:id/verify", staff, asyncHandler(attendanceController.verify));
 router.put(
   "/:id",
-  authenticateToken,
+  staff,
   validate(attendanceSchemas.update),
-  asyncHandler((req, res) => attendanceController.update(req, res))
-);
-
-// PUT /api/attendance/:id/verify - Verify attendance (leader/admin)
-router.put(
-  "/:id/verify",
-  authenticateToken,
-  asyncHandler((req, res) => attendanceController.verify(req, res))
-);
-
-// DELETE /api/attendance/:id - Delete attendance
-router.delete(
-  "/:id",
-  authenticateToken,
-  asyncHandler((req, res) => attendanceController.delete(req, res))
+  asyncHandler(attendanceController.update)
 );
 
 export default router;

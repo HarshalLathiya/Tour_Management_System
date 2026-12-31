@@ -6,15 +6,18 @@
 export const config = {
   // API Configuration
   api: {
-    baseUrl: process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001",
-    timeout: 30000, // 30 seconds
+    // Accept the address with or without a trailing /api
+    baseUrl: `${(process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001").replace(/\/(api\/?)?$/, "")}/api`,
   },
 
   // Authentication
   auth: {
     tokenKey: "tms_token",
+    refreshTokenKey: "tms_refresh_token",
     userKey: "tms_user",
-    tokenExpiry: 86400, // 24 hours in seconds
+    /** Tells the Next.js middleware that a session exists. It holds no credentials. */
+    sessionCookie: "tms_session",
+    sessionMaxAge: 7 * 24 * 60 * 60, // matches the refresh token lifetime
   },
 
   // App Info
@@ -22,13 +25,6 @@ export const config = {
     name: "TourSync",
     description: "Global Tour Management System",
     version: "1.0.0",
-  },
-
-  // Feature Flags
-  features: {
-    enableNotifications: true,
-    enableDarkMode: true,
-    enablePWA: true,
   },
 } as const;
 

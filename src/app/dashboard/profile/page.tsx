@@ -1,10 +1,26 @@
-import { ProfileClient } from "./profile-client";
-import type { Profile } from "@/types";
+"use client";
+
+import { ErrorMessage, LoadingCard, PageHeader } from "@/components/features";
+import { useApi } from "@/hooks/use-api";
+import type { UserProfile } from "@/types/api";
+import { PasswordForm, ProfileForm } from "./profile-client";
 
 export default function ProfilePage() {
-  // Profile data will be fetched client-side by ProfileClient.
-  // Passing an empty placeholder that conforms to the Profile shape.
-  const emptyProfile = {} as Profile;
-
-  return <ProfileClient profile={emptyProfile} />;
+  const { data, error } = useApi<UserProfile>("/auth/profile");
+  return (
+    <div className="mx-auto max-w-3xl">
+      <PageHeader
+        title="My Profile"
+        description="Your guide and the organizers use these details in an emergency"
+      />
+      {error && <ErrorMessage message={error} variant="card" />}
+      {!data && !error && <LoadingCard />}
+      {data && (
+        <div className="space-y-6">
+          <ProfileForm profile={data} />
+          <PasswordForm />
+        </div>
+      )}
+    </div>
+  );
 }

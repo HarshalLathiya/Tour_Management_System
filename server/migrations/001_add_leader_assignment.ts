@@ -1,5 +1,3 @@
-import pool from "../db";
-
 /**
  * Migration: Add leader assignment fields to tours table
  * Date: 2025-02-01
@@ -36,44 +34,5 @@ const down = `
   ALTER TABLE tours DROP COLUMN IF EXISTS leader_assigned_at;
   ALTER TABLE tours DROP COLUMN IF EXISTS assigned_leader_id;
 `;
-
-async function runMigration() {
-  console.log("Running migration: 001_add_leader_assignment");
-
-  try {
-    await pool.query(up);
-    console.log("✓ Migration completed successfully");
-    await pool.end();
-    process.exit(0);
-  } catch (error) {
-    console.error("✗ Migration failed:", error);
-    await pool.end();
-    process.exit(1);
-  }
-}
-
-async function rollbackMigration() {
-  console.log("Rolling back migration: 001_add_leader_assignment");
-
-  try {
-    await pool.query(down);
-    console.log("✓ Rollback completed successfully");
-    await pool.end();
-    process.exit(0);
-  } catch (error) {
-    console.error("✗ Rollback failed:", error);
-    await pool.end();
-    process.exit(1);
-  }
-}
-
-// Run migration if executed directly
-const action = process.argv[2];
-
-if (action === "down") {
-  rollbackMigration();
-} else {
-  runMigration();
-}
 
 export { up, down };

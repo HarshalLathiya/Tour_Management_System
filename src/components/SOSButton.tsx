@@ -1,136 +1,79 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertTriangle } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
-import { incidentApi } from "@/lib/api";
-import { toast } from "sonner";
+import { Modal } from "@/components/features/Modal";
+import { useAction } from "@/hooks/use-api";
+import { api } from "@/lib/api";
+import { followPosition, recentPosition } from "@/lib/position";
+
+/** An SOS goes out even when the location is refused or slow. */
+const LOCATION_WAIT_MS = 5000;
 
 interface SOSButtonProps {
   tourId: number;
-  className?: string;
+  onSent?: () => void;
 }
 
-export function SOSButton({ tourId, className = "" }: SOSButtonProps) {
-  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+export function SOSButton({ tourId, onSent }: SOSButtonProps) {
+  const [open, setOpen] = useState(false);
   const [description, setDescription] = useState("");
-  const [isTriggering, setIsTriggering] = useState(false);
-  const getLocation = (): Promise<string | undefined> => {
-    return new Promise((resolve) => {
-      if (!navigator.geolocation) {
-        resolve(undefined);
-        return;
-      }
+  const { busy, run } = useAction();
 
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          const { latitude, longitude } = position.coords;
-          resolve(`${latitude},${longitude}`);
-        },
-        (error) => {
-          console.error("Geolocation error:", error);
-          resolve(undefined);
-        },
-        { timeout: 5000, enableHighAccuracy: true }
-      );
-    });
-  };
+  // Start locating while the person is still deciding, so that sending is instant
+  useEffect(() => (open ? followPosition(() => undefined) : undefined), [open]);
 
-  const handleTriggerSOS = async () => {
-    setIsTriggering(true);
-
-    try {
-      // Get current location
-      const location = await getLocation();
-
-      // Trigger SOS
-      const result = await incidentApi.triggerSOS({
+  const send = async () => {
+    const sent = await run(async () => {
+      const position = await recentPosition(LOCATION_WAIT_MS);
+      await api.post("/incidents/sos", {
         tour_id: tourId,
-        location,
-        description: description.trim() || undefined,
+        location: position
+          ? `${position.latitude.toFixed(6)}, ${position.longitude.toFixed(6)}`
+          : undefined,
+        description: description || undefined,
       });
-
-      if (result.success) {
-        toast.success("SOS Alert Triggered", {
-          description: "Emergency alert has been sent to tour leaders and organization.",
-        });
-        setIsConfirmOpen(false);
-        setDescription("");
-      } else {
-        toast.error("Failed to Trigger SOS", {
-          description: result.error || "An error occurred. Please try again.",
-        });
-      }
-    } catch {
-      toast.error("Error", {
-        description: "Failed to trigger SOS alert. Please try again.",
-      });
-    } finally {
-      setIsTriggering(false);
+    }, "SOS sent. Your guide and the organizers have been alerted.");
+    if (sent) {
+      setOpen(false);
+      setDescription("");
+      onSent?.();
     }
   };
 
   return (
     <>
-      <Button
-        variant="destructive"
-        size="lg"
-        className={`bg-red-600 hover:bg-red-700 ${className}`}
-        onClick={() => setIsConfirmOpen(true)}
+      <button type="button" className="btn-destructive font-bold" onClick={() => setOpen(true)}>
+        <AlertTriangle className="h-4 w-4" />
+        SOS
+      </button>
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Send an SOS?"
+        description="Your guide and all administrators are alerted immediately. Your location is included if your browser allows it."
       >
-        <AlertTriangle className="mr-2 h-5 w-5" />
-        SOS EMERGENCY
-      </Button>
-
-      <Dialog open={isConfirmOpen} onOpenChange={setIsConfirmOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="text-red-600">Trigger SOS Alert</DialogTitle>
-            <DialogDescription>
-              This will immediately notify tour leaders and organization of an emergency situation.
-              Your location will be shared if available.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4">
-            <div>
-              <label className="text-sm font-medium">Additional Details (Optional)</label>
-              <Textarea
-                placeholder="Briefly describe the emergency..."
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                rows={3}
-                className="mt-2"
-              />
-            </div>
-          </div>
-
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setIsConfirmOpen(false);
-                setDescription("");
-              }}
-              disabled={isTriggering}
-            >
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={handleTriggerSOS} disabled={isTriggering}>
-              {isTriggering ? "Triggering..." : "Trigger SOS Alert"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        <textarea
+          aria-label="What is happening? (optional)"
+          className="input h-24"
+          placeholder="What is happening? (optional)"
+          maxLength={2000}
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+        />
+        <button
+          type="button"
+          autoFocus
+          disabled={busy}
+          onClick={send}
+          className="btn-destructive w-full py-4 text-lg font-bold"
+        >
+          {busy ? "Sending..." : "Send SOS now"}
+        </button>
+        <p className="text-center text-xs text-muted-foreground">
+          In immediate danger, also call the local emergency number.
+        </p>
+      </Modal>
     </>
   );
 }

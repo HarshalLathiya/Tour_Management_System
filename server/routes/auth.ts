@@ -1,63 +1,47 @@
 import express from "express";
-import { authenticateToken } from "../middleware/auth";
-import { validate, authSchemas } from "../middleware/validation";
-import { asyncHandler } from "../middleware/errorHandler";
 import { authController } from "../controllers/auth.controller";
+import { authenticateToken } from "../middleware/auth";
+import { asyncHandler } from "../middleware/errorHandler";
+import { authLimiter, passwordResetLimiter } from "../middleware/rateLimiter";
+import { authSchemas, validate } from "../middleware/validation";
 
 const router = express.Router();
 
-/**
- * Auth Routes - Delegates to AuthController
- * Following MVC pattern: Routes define endpoints, Controllers handle logic
- */
-
-// POST /api/auth/register - Register new user
+// Only endpoints that accept a password or token to guess are rate limited strictly.
 router.post(
   "/register",
+  authLimiter,
   validate(authSchemas.register),
-  asyncHandler((req, res) => authController.register(req, res))
+  asyncHandler(authController.register)
 );
-
-// POST /api/auth/login - Login user
+router.post("/login", authLimiter, validate(authSchemas.login), asyncHandler(authController.login));
+router.post("/refresh", validate(authSchemas.refresh), asyncHandler(authController.refresh));
 router.post(
-  "/login",
-  validate(authSchemas.login),
-  asyncHandler((req, res) => authController.login(req, res))
+  "/forgot-password",
+  passwordResetLimiter,
+  validate(authSchemas.forgotPassword),
+  asyncHandler(authController.forgotPassword)
 );
-
-// POST /api/auth/refresh - Refresh access token
 router.post(
-  "/refresh",
-  validate(authSchemas.refresh),
-  asyncHandler((req, res) => authController.refresh(req, res))
+  "/reset-password",
+  authLimiter,
+  validate(authSchemas.resetPassword),
+  asyncHandler(authController.resetPassword)
 );
 
-// GET /api/auth/profile - Get current user profile
-router.get(
-  "/profile",
-  authenticateToken,
-  asyncHandler((req, res) => authController.getProfile(req, res))
-);
-
-// PUT /api/auth/profile - Update user profile
+router.get("/profile", authenticateToken, asyncHandler(authController.getProfile));
 router.put(
   "/profile",
   authenticateToken,
-  asyncHandler((req, res) => authController.updateProfile(req, res))
+  validate(authSchemas.profile),
+  asyncHandler(authController.updateProfile)
 );
-
-// PUT /api/auth/change-password - Change password
 router.put(
   "/change-password",
   authenticateToken,
-  asyncHandler((req, res) => authController.changePassword(req, res))
-);
-
-// GET /api/auth/leaders - Get all leaders (guide role)
-router.get(
-  "/leaders",
-  authenticateToken,
-  asyncHandler((req, res) => authController.getLeaders(req, res))
+  authLimiter,
+  validate(authSchemas.changePassword),
+  asyncHandler(authController.changePassword)
 );
 
 export default router;

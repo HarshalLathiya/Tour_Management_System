@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Mail, Lock, Eye, EyeOff, ArrowRight } from "lucide-react";
 import { AuthLayout, FormInput, ErrorMessage } from "@/components/features";
 import { useAuth } from "@/context/AuthContext";
+import { errorText } from "@/lib/api";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -24,10 +25,10 @@ export default function LoginPage() {
     setLoading(true);
     setError(null);
 
-    const result = await login(formData.email, formData.password);
-
-    if (!result.success) {
-      setError(result.error || "Login failed");
+    try {
+      await login(formData.email, formData.password);
+    } catch (failure) {
+      setError(errorText(failure));
       setLoading(false);
       return;
     }
@@ -36,7 +37,7 @@ export default function LoginPage() {
   };
 
   return (
-    <AuthLayout title="Welcome Back" subtitle="Sign in to manage your tours and participants">
+    <AuthLayout title="Welcome Back" subtitle="Sign in to see your tours">
       {error && <ErrorMessage message={error} className="mb-6" />}
 
       <form onSubmit={handleSubmit} className="space-y-5">

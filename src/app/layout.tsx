@@ -10,9 +10,10 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "TourSync - Global Tour Management System",
+  title: "TourSync - Tour Management System",
   description: "A comprehensive platform for tour execution, safety, and attendance tracking.",
   manifest: "/manifest.json",
+  icons: "/icon.svg",
 };
 
 export default function RootLayout({
